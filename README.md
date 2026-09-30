@@ -1,201 +1,96 @@
-# 🏠 Moradia - Aplicativo de Moradia Compartilhada
+# Moradia — aplicativo de moradia compartilhada
 
-Aplicativo mobile para organizar moradias compartilhadas. Gerencie despesas, tarefas domésticas e compras de forma colaborativa.
+Aplicativo React Native para organizar as despesas de uma casa compartilhada. A primeira entrega inclui autenticação, casa e controle financeiro. Tarefas, compras e notificações ficam para a segunda entrega; o código inicial de tarefas foi preservado, mas ainda não está disponível na navegação.
 
-## 📚 Visão Geral
+**Versão atual: Expo SDK 57.** Use Expo Go compatível com SDK 57. Não instale o cliente antigo do SDK 52.
 
-O Moradia permite que moradores de uma casa compartilhada:
-- Criem e entrem em uma casa usando código de convite
-- Registrem e dividam despesas
-- Organizem tarefas domésticas com rodízio automático
-- Compartilhem listas de compras em tempo real
-- Recebam notificações de tarefas pendentes
+- [O que foi implementado e roteiro de testes](LEIA-ME-PRIMEIRA-ENTREGA.md)
+- [Guia detalhado de execução](docs/PRIMEIRA-ENTREGA.md)
+- [Relatório da correção para SDK 57](docs/CORRECAO-EXPO-SDK57.md)
 
-## 🛠️ Tecnologias
+## O que já funciona
 
-| Tecnologia | Uso |
+- Cadastro, login, logout, recuperação de senha e sessão persistente.
+- Criar casa, entrar por convite, consultar moradores e copiar o convite.
+- Registrar despesas com título livre, data e divisão igual ou personalizada.
+- Escolher um recebedor ou registrar pagamento direto fora da casa.
+- Consultar detalhes, editar e excluir despesas como autor.
+- Registrar pagamentos parciais ou completos e consultar o saldo restante.
+- Consultar meses anteriores e pendências de todos os meses.
+
+O aplicativo registra pagamentos feitos fora dele; não transfere dinheiro. Após um pagamento registrado, somente título e data da despesa podem ser alterados. Valores são armazenados como centavos inteiros.
+
+## Tecnologias
+
+| Componente | Versão / uso |
 |---|---|
-| React Native (Expo) | Aplicação mobile multiplataforma |
-| TypeScript | Tipagem estática |
-| Firebase Auth | Autenticação de usuários |
-| Cloud Firestore | Banco de dados em tempo real |
-| Firebase Cloud Messaging | Notificações push |
-| Jest | Testes automatizados |
-| ESLint + Prettier | Qualidade e formatação do código |
+| Expo | SDK 57 — pacote 57.0.26 |
+| React / React DOM | 19.2.3 |
+| React Native | 0.86.3 |
+| TypeScript | 6.0.3, modo estrito |
+| Firebase | 12.19.0 — Auth e Firestore no cliente |
+| Segurança | Regras do Firestore e transações; plano Spark, sem Functions |
+| Navegação | React Navigation 7 |
+| Testes | Jest, jest-expo 57 e Testing Library 13 |
 
-## 🚀 Instalação e Configuração
+O lockfile fixa a instalação verificada. Use `npm ci`; não use `--force` ou `--legacy-peer-deps` para contornar conflitos.
 
-### Pré-requisitos
+## Firebase compartilhado — configuração da equipe
 
-- Node.js >= 18.x
-- npm ou yarn
-- Expo CLI: `npm install -g expo-cli`
-- Conta no Firebase (https://console.firebase.google.com)
-- Emulador Android/iOS ou dispositivo físico com Expo Go
+O app usa **Firebase real** por padrão (`EXPO_PUBLIC_USE_EMULATORS=false`). Todos os integrantes devem preencher seu `.env` com a mesma configuração Web do projeto existente. O `.env` continua ignorado pelo Git.
 
-### 1. Clonar o repositório
+No Console do Firebase: engrenagem → Configurações do projeto → Seus apps → app Web → Configuração do SDK → Config. Copie `apiKey`, `authDomain`, `projectId` e `appId` para as variáveis correspondentes do `.env.example`. Não use valores de exemplo nem chaves de administrador.
 
-```bash
-git clone https://github.com/CarlosBinho/Mundo_2_Moradia_Casa_App.git
-cd moradia-app
-```
+Cada integrante precisa de Node 22 e deve executar `npm ci`, copiar `.env.example` para `.env`, preencher os quatro valores e iniciar `npx expo start -c --go`. Abra o QR Code no Expo Go SDK 57. Para navegador, use `npm run web`. **Não é necessário Java, iniciar emuladores ou informar IP do Firebase.**
 
-### 2. Instalar dependências
+As regras testadas foram publicadas em `moradia-e8d24`, sem alterar faturamento ou contas. Antes de usar, confira Authentication com E-mail/senha ativo, banco Firestore `(default)` e as regras atuais do repositório publicadas no projeto da equipe. Casas, gastos, divisão e pagamentos usam o Firestore diretamente, sem Cloud Functions e sem ativar Blaze. Os testes de segurança usam apenas um emulador isolado; ele não é necessário para executar o app.
 
-```bash
-npm install
-```
+Este computador está configurado para o projeto real `moradia-e8d24`. Os demais integrantes devem preencher seu `.env` com a configuração Web desse mesmo projeto. Se os valores estiverem vazios, o aplicativo mostra “Configurar o Moradia” em vez de tentar login no ambiente errado. As contas dos emuladores não são contas do Firebase real. Contas já existentes no projeto real são preservadas e devem ser usadas nesse mesmo projeto.
 
-### 3. Configurar Firebase
+## Testes e estado da verificação
 
-1. Crie um projeto no [Firebase Console](https://console.firebase.google.com)
-2. Ative **Authentication** com provedor Email/Senha
-3. Crie um banco **Cloud Firestore** em modo de produção
-4. Copie as credenciais do projeto
-
-### 4. Configurar variáveis de ambiente
-
-```bash
-cp .env.example .env
-```
-
-Edite o arquivo `.env` com as credenciais do Firebase:
-
-```
-EXPO_PUBLIC_FIREBASE_API_KEY=sua_api_key
-EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=seu_projeto.firebaseapp.com
-EXPO_PUBLIC_FIREBASE_PROJECT_ID=seu_project_id
-EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=seu_projeto.appspot.com
-EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=seu_sender_id
-EXPO_PUBLIC_FIREBASE_APP_ID=seu_app_id
-```
-
-### 5. Configurar regras do Firestore
-
-Instale o Firebase CLI e aplique as regras:
-
-```bash
-npm install -g firebase-tools
-firebase login
-firebase deploy --only firestore:rules
-firebase deploy --only firestore:indexes
-```
-
-### 6. Executar o aplicativo
-
-```bash
-npm start
-```
-
-Escaneie o QR code com o Expo Go ou pressione `a` para Android / `i` para iOS.
-
-## 📁 Estrutura do Projeto
-
-```
-moradia-app/
-├── App.tsx                    # Ponto de entrada
-├── app.json                   # Configuração Expo
-├── firebase.json              # Configuração Firebase
-├── firestore.rules            # Regras de segurança Firestore
-├── firestore.indexes.json     # Índices Firestore
-├── .env.example               # Exemplo de variáveis de ambiente
-└── src/
-    ├── config/                # Configurações (Firebase, constantes)
-    ├── contexts/              # Contextos React (Auth, House, Task)
-    ├── navigation/            # Navegadores e rotas
-    ├── screens/               # Telas do aplicativo
-    ├── services/              # Serviços de acesso ao Firestore
-    ├── types/                 # Definições de tipos TypeScript
-    ├── utils/                 # Utilitários (formatação, validação, etc.)
-    └── __tests__/             # Testes automatizados
-```
-
-## 🧪 Testes
-
-```bash
-# Executar todos os testes
-npm test
-
-# Executar com cobertura
-npm run test:coverage
-
-# Modo watch
-npm run test:watch
-```
-
-## 📝 Validação de Código
-
-```bash
-# Lint
-npm run lint
-
-# Formatação
-npm run format
-
-# Verificar formatação
-npm run format:check
-
-# Verificar tipos
+```sh
+npx expo-doctor
 npm run typecheck
+npm run lint
+npm test -- --runInBand
+npm run test:backend
+npm run test:integration
 ```
 
-## 📊 Modelo de Dados
+`test:integration` usa Firestore isolado na porta 8085 e identidades simuladas no projeto `demo-moradia-spark-check`, sem criar contas no Firebase real. Java 21 é necessário somente para esse teste. A execução normal do app não requer Java.
 
-### Entidades principais
+Após a correção para SDK 57: **Expo Doctor 21/21**, TypeScript e lint aprovados; **42 testes unitários do aplicativo e 13 testes do fluxo Firestore direto aprovados**. Metro iniciou com cache limpo e gerou o bundle Android. Os 17 testes do servidor foram aprovados na implementação da primeira entrega.
 
-| Entidade | Coleção Firestore | Descrição |
-|---|---|---|
-| Usuário | `users` | Perfil do usuário autenticado |
-| Casa | `houses` | Casa compartilhada |
-| Vínculo | `memberships` | Relação usuário-casa |
-| Convite | `house_invites` | Mapeamento código → casa |
-| Despesa | `expenses` | Despesa da casa |
-| Divisão | `expense_splits` | Divisão por participante |
-| Pagamento | `payments` | Registro de pagamento |
-| Tarefa | `tasks` | Tarefa doméstica |
-| Ocorrência | `task_occurrences` | Instância de uma tarefa |
-| Item de Compra | `shopping_items` | Item da lista de compras |
-| Dispositivo | `device_tokens` | Token de notificação |
+**Ainda falta validar no celular físico e executar o roteiro manual com a equipe.** Gerar o bundle Android não confirma a execução no aparelho. A verificação anterior de exportação web/Android/iOS foi feita antes da migração e não substitui os testes atuais.
 
-### Regras de negócio documentadas
+## Firebase local e publicação
 
-- **Casa ativa**: cada usuário participa de uma casa por vez neste MVP
-- **Permissões**: todos os moradores consultam dados da casa; o autor de uma despesa pode editar/excluir seu registro
-- **Confirmação financeira**: quem paga ou quem recebe pode registrar o pagamento; guardar quem registrou e impedir duplicidade
-- **Pagamento direto**: quando nenhum morador recebe, cada participante registra o próprio pagamento externo
-- **Histórico**: consultar meses anteriores não modifica a competência dos registros
-- **Exclusão financeira**: exclusão lógica - retira dos totais, preserva registros para consistência
-- **Valores monetários**: armazenados como centavos inteiros, formatados como BRL na interface
-- **Rodízio de tarefas**: avança pela sequência definida, retorna ao primeiro após o último
-- **Ocorrências**: alterações de periodicidade/rodízio afetam apenas ocorrências futuras
+O modo local cria registros nos emuladores; eles podem desaparecer quando os serviços forem encerrados. Não há envio de e-mail real na recuperação de senha local: o link aparece no terminal do emulador.
 
-## 🔐 Segurança
+O aplicativo está adaptado ao projeto real `moradia-e8d24` no plano gratuito Spark. Não usa Cloud Functions. O responsável publica as regras com `npx firebase deploy --project moradia-e8d24 --only firestore:rules`. Os dados são compartilhados entre os integrantes que usam esse mesmo projeto. Consulte [a adaptação para Spark](docs/FIREBASE-SPARK.md).
 
-- Autenticação via Firebase Auth (nunca armazenar senhas)
-- Regras Firestore validam identidade e vínculo com a casa
-- Variáveis de ambiente para credenciais (nunca commitar `.env`)
-- Tokens e dados pessoais não expostos em logs
+## Estrutura
 
-## 📦 Entregas
+```text
+App.tsx                  Entrada do aplicativo
+src/screens/             Telas e navegação de uso
+src/services/            Acesso à autenticação e ao servidor
+src/config/              Firebase e persistência da sessão
+src/ui/                  Componentes visuais compartilhados
+src/types/ e src/utils/  Tipos, valores, datas e divisões
+functions/               Implementação anterior, preservada como referência (não utilizada)
+integration/             Testes com serviços Firebase locais
+docs/                    Guias, contratos e roteiros de revisão
+firestore.rules          Regras de acesso
+firebase.json            Configuração dos serviços e emuladores
+```
 
-### Primeira entrega
-- [x] Estrutura do projeto
-- [x] Autenticação (Pessoa 3)
-- [x] Grupo da Casa (Pessoa 1)
-- [ ] Telas de entrada e navegação (Pessoa 2)
-- [x] Módulo financeiro (Pessoa 3)
-- [ ] Telas financeiras (Pessoa 2)
-- [ ] Testes da primeira entrega (Pessoa 4)
+## Antes de compartilhar
 
-### Segunda entrega
-- [x] Tarefas e rodízio (Pessoa 1)
-- [ ] Telas de tarefas (Pessoa 2)
-- [ ] Compras em tempo real (Pessoa 3)
-- [ ] Telas de compras (Pessoa 2)
-- [ ] Notificações (Pessoa 3)
-- [ ] Testes da segunda entrega (Pessoa 4)
+Revise os arquivos do commit. O `.gitignore` protege `.env`, dependências, logs, credenciais administrativas e novos ZIPs; ele não remove arquivos já registrados no Git. Há um ZIP antigo em `docs` que precisa ser revisado antes de compartilhar. Não incluir chaves, senhas ou dados pessoais reais nos relatos de teste.
 
-## 🤝 Equipe
+## Equipe
 
 | Responsável | Área |
 |---|---|
@@ -204,9 +99,18 @@ npm run typecheck
 | Maria Luiza (Pessoa 3) | Autenticação, financeiro, compras e notificações |
 | Pessoa 4 | Testes, revisão e validação |
 
-## 📌 Referências
+## Referências
 
 - [Protótipo Figma](https://www.figma.com/design/5Ny1pUWbwpPkQQkO9S4OgT/Mundo-2)
-- [Firebase Documentation](https://firebase.google.com/docs)
-- [Expo Documentation](https://docs.expo.dev)
+- [Expo](https://docs.expo.dev)
+- [Firebase](https://firebase.google.com/docs)
 - [React Navigation](https://reactnavigation.org)
+
+
+## Contas locais e contas do Firebase real
+
+`EXPO_PUBLIC_USE_EMULATORS=true` usa somente o projeto local `demo-moradia`, mesmo que haja variáveis do Firebase real preenchidas. Contas do Firebase real não existem automaticamente no emulador, e os emuladores de PCs diferentes têm dados separados. O modo `auto` resolve o endereço; não sincroniza contas.
+
+Para acessar uma conta do Firebase real, use `EXPO_PUBLIC_USE_EMULATORS=false` e preencha API_KEY, AUTH_DOMAIN, PROJECT_ID e APP_ID com a configuração web do mesmo projeto Firebase em que essa conta já existe. Cada integrante configura seu próprio `.env`, que não deve ir ao GitHub. Não recrie uma conta antiga nem mude regras para resolver um erro de rede. As regras atuais do Firestore precisam estar publicadas no mesmo projeto; Cloud Functions não é utilizada.
+
+Para diagnosticar um login no desenvolvimento, veja `[Moradia Firebase]` e `[Moradia Auth]` no console do React Native DevTools (tecla `j` no terminal do Expo). Esses registros mostram ambiente, endpoint, etapa e código da falha, sem e-mail, senha ou token. O código original e a causa do erro são preservados. Consulte [o diagnóstico do login](docs/DIAGNOSTICO-LOGIN.md).

@@ -12,9 +12,13 @@ module.exports = {
   rules: {
     'react/react-in-jsx-scope': 'off',
     'react/prop-types': 'off',
+    // Metro requires static require calls for bundled SVG assets.
+    '@typescript-eslint/no-require-imports': ['error', { allow: ['\\.svg$'] }],
   },
   env: {
-    'react-native/react-native': true,
+    es2022: true,
+    node: true,
+    jest: true,
   },
   settings: {
     react: {

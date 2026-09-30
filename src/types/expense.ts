@@ -1,5 +1,7 @@
 /** Valores monetários em centavos inteiros */
 export interface Expense {
+  dateKey?: string;
+  hasPayments?: boolean;
   id: string;
   houseId: string;
   authorId: string;
@@ -18,6 +20,7 @@ export interface Expense {
 }
 
 export interface ExpenseSplit {
+  paidCents?: number;
   expenseId: string;
   memberId: string;
   /** Valor inicialmente pendente em centavos */
@@ -37,6 +40,7 @@ export interface Payment {
 }
 
 export interface MemberBalance {
+  totalReceivable?: number;
   memberId: string;
   displayName: string;
   totalPending: number;

@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = authService.onAuthStateChanged((currentUser) => {
       setUser(currentUser);
       setLoading(false);
-    });
+    }, (err) => { setError((err instanceof Error ? err.message : 'Erro inesperado')); setLoading(false); });
 
     return () => unsubscribe();
   }, []);
@@ -32,9 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = async (email: string, password: string, displayName: string) => {
     try {
       setError(null);
-      await authService.signUp(email, password, displayName);
-    } catch (err: any) {
-      setError(err.message);
+      setUser(await authService.signUp(email, password, displayName));
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado'));
       throw err;
     }
   };
@@ -42,9 +42,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = async (email: string, password: string) => {
     try {
       setError(null);
-      await authService.signIn(email, password);
-    } catch (err: any) {
-      setError(err.message);
+      setUser(await authService.signIn(email, password));
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado'));
       throw err;
     }
   };
@@ -53,8 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setError(null);
       await authService.signOut();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado'));
       throw err;
     }
   };
@@ -63,8 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setError(null);
       await authService.resetPassword(email);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado'));
       throw err;
     }
   };
@@ -76,8 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await authService.updateProfile(user.uid, data);
         setUser({ ...user, ...data } as User);
       }
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado'));
       throw err;
     }
   };

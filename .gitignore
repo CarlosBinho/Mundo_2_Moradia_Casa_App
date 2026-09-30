@@ -18,3 +18,23 @@ web-build/
 
 # coverage
 coverage/
+
+# Local settings, private keys, generated artifacts and emulator data
+.env*
+!.env.example
+.firebase/
+*-debug.log*
+*.log
+firebase-export-*/
+emulator-data/
+service-account*.json
+*serviceAccount*.json
+*.pem
+*.keystore
+*.zip
+*.apk
+*.aab
+*.ipa
+.firebaserc
+test-results/
+playwright-report/

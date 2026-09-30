@@ -1,0 +1,190 @@
+import React, { useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useAuth } from '@/contexts/AuthContext';
+import { Button, ErrorText, Field, Page, styles } from '@/ui/kit';
+import * as houses from '@/services/houseService';
+import { newRequestId } from '@/services/api';
+export function Entry() {
+  const auth = useAuth();
+  const [mode, setMode] = useState<'welcome' | 'login' | 'signup' | 'reset'>('welcome');
+  const [email, setEmail] = useState(''),
+    [password, setPassword] = useState(''),
+    [name, setName] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState<string | null>(null),
+    [notice, setNotice] = useState('');
+  const lock = useRef(false);
+  const change = (m: typeof mode) => {
+    if (lock.current) return;
+    setMode(m);
+    setError(null);
+    setNotice('');
+  };
+  async function submit() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      if (mode === 'signup') await auth.signUp(email, password, name);
+      else if (mode === 'login') await auth.signIn(email, password);
+      else {
+        await auth.resetPassword(email);
+        setNotice('Se o e-mail estiver cadastrado, você receberá as orientações.');
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  if (mode === 'welcome')
+    return (
+      <Page
+        title={'Sua casa,\nno mesmo ritmo.'}
+        subtitle="Contas claras e mais espaço para conviver."
+      >
+        <View style={[styles.card, { marginVertical: 35 }]}>
+          <Text style={styles.heading}>Organize os gastos da casa</Text>
+          <Text style={styles.sub}>
+            Veja o que falta pagar, para quem e o que já foi registrado.
+          </Text>
+        </View>
+        <Button title="Criar minha conta" onPress={() => change('signup')} />
+        <Button title="Já tenho uma conta" secondary onPress={() => change('login')} />
+        <ErrorText message={auth.error} />
+      </Page>
+    );
+  return (
+    <Page
+      title={
+        mode === 'signup'
+          ? 'Vamos começar?'
+          : mode === 'login'
+            ? 'Bom ter você aqui'
+            : 'Recuperar senha'
+      }
+      back={() => change('welcome')}
+    >
+      {mode === 'signup' && (
+        <Field label="Seu nome" value={name} onChangeText={setName} maxLength={80} />
+      )}
+      <Field
+        label="E-mail"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+      />
+      {mode !== 'reset' && (
+        <Field
+          label="Senha"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoCapitalize="none"
+        />
+      )}
+      <ErrorText message={error} />
+      {!!notice && <Text style={styles.sub}>{notice}</Text>}
+      <Button
+        title={
+          busy
+            ? 'Aguarde…'
+            : mode === 'signup'
+              ? 'Criar conta'
+              : mode === 'login'
+                ? 'Entrar'
+                : 'Enviar orientações'
+        }
+        disabled={busy}
+        onPress={() => void submit()}
+      />
+      {mode === 'login' && (
+        <Button title="Esqueci minha senha" secondary onPress={() => change('reset')} />
+      )}
+      <Button
+        title={mode === 'login' ? 'Não tenho conta — criar conta' : 'Já tenho conta — entrar'}
+        secondary
+        disabled={busy}
+        onPress={() => change(mode === 'login' ? 'signup' : 'login')}
+      />
+    </Page>
+  );
+}
+export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
+  const { user, signOut } = useAuth();
+  const [mode, setMode] = useState<'choice' | 'create' | 'join'>('choice');
+  const [value, setValue] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState<string | null>(null);
+  const request = useRef(newRequestId()),
+    lock = useRef(false);
+  function change(m: typeof mode) {
+    setMode(m);
+    setValue('');
+    setError(null);
+    request.current = newRequestId();
+  }
+  async function submit() {
+    if (lock.current || !user) return;
+    lock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      if (mode === 'create') await houses.createHouse(user.uid, value, request.current);
+      else await houses.joinHouseByCode(user.uid, value, request.current);
+      await onReady();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+  return (
+    <Page
+      title={
+        mode === 'choice'
+          ? 'Qual é a sua casa?'
+          : mode === 'create'
+            ? 'Criar minha casa'
+            : 'Entrar na casa'
+      }
+      back={mode !== 'choice' ? () => change('choice') : undefined}
+    >
+      {mode === 'choice' ? (
+        <>
+          <Button title="Criar uma casa" onPress={() => change('create')} />
+          <Button title="Tenho um código de convite" secondary onPress={() => change('join')} />
+          <Button
+            title="Sair da conta"
+            secondary
+            onPress={() => void signOut().catch((e) => setError(e.message))}
+          />
+        </>
+      ) : (
+        <>
+          <Field
+            label={mode === 'create' ? 'Nome da casa' : 'Código de convite'}
+            value={value}
+            maxLength={mode === 'create' ? 50 : 12}
+            autoCapitalize={mode === 'join' ? 'characters' : 'sentences'}
+            onChangeText={(v) => {
+              setValue(v);
+              request.current = newRequestId();
+            }}
+          />
+          <Button
+            title={busy ? 'Aguarde…' : mode === 'create' ? 'Criar casa' : 'Entrar com código'}
+            disabled={busy}
+            onPress={() => void submit()}
+          />
+        </>
+      )}
+      <ErrorText message={error} />
+    </Page>
+  );
+}

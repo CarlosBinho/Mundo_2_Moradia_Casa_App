@@ -11,6 +11,8 @@ import {
   runTransaction,
   serverTimestamp,
   Timestamp,
+  UpdateData,
+  DocumentData,
 } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { Task, TaskOccurrence, TaskFrequency, OccurrenceStatus } from '@/types/task';
@@ -22,7 +24,7 @@ import {
 
 const TASKS_COLLECTION = 'tasks';
 const OCCURRENCES_COLLECTION = 'task_occurrences';
-const MEMBERSHIPS_COLLECTION = 'memberships';
+
 
 // --- Interfaces de parâmetros ---
 
@@ -259,7 +261,7 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
   }
 
   // Montar atualizações (afetam apenas ocorrências futuras)
-  const updates: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  const updates: UpdateData<DocumentData> = { updatedAt: serverTimestamp() };
   if (title !== undefined) updates.title = title.trim();
   if (description !== undefined) updates.description = description;
   if (frequency !== undefined) updates.frequency = frequency;

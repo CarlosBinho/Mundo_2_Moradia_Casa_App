@@ -4,24 +4,30 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
 import { AuthProvider } from './src/contexts/AuthContext';
-import { HouseProvider } from './src/contexts/HouseContext';
-import { TaskProvider } from './src/contexts/TaskContext';
-import { ExpenseProvider } from './src/contexts/ExpenseContext';
+import { configurationReady } from './src/config/firebase';
+import { Page, styles } from './src/ui/kit';
+import { Text } from 'react-native';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 export default function App() {
+  if (!configurationReady)
+    return (
+      <SafeAreaProvider>
+        <Page title="Configurar o Moradia">
+          <Text style={styles.sub}>
+            Preencha no arquivo .env a configuração Web do Firebase da equipe: API_KEY, AUTH_DOMAIN,
+            PROJECT_ID e APP_ID. Mantenha EXPO_PUBLIC_USE_EMULATORS=false e reinicie o Expo.
+            Consulte README.md. Nenhuma conta precisa ser recriada.
+          </Text>
+        </Page>
+      </SafeAreaProvider>
+    );
   return (
     <SafeAreaProvider>
       <NavigationContainer>
         <StatusBar style="auto" />
         <AuthProvider>
-          <HouseProvider>
-            <ExpenseProvider>
-              <TaskProvider>
-                <RootNavigator />
-              </TaskProvider>
-            </ExpenseProvider>
-          </HouseProvider>
+          <RootNavigator />
         </AuthProvider>
       </NavigationContainer>
     </SafeAreaProvider>

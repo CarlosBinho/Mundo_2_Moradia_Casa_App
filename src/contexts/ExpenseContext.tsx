@@ -42,8 +42,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       const data = await expenseService.getExpensesByCompetence(houseId, competence, userId);
       setExpenses(data);
       setLastLoadParams({ houseId, competence, userId });
-    } catch (err: any) {
-      setError(err.message || 'Erro ao carregar despesas');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao carregar despesas');
       throw err;
     } finally {
       setLoading(false);
@@ -62,8 +62,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       setError(null);
       const data = await expenseService.getExpenseById(expenseId, userId);
       setCurrentExpense(data);
-    } catch (err: any) {
-      setError(err.message || 'Erro ao carregar despesa');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao carregar despesa');
       throw err;
     } finally {
       setLoading(false);
@@ -77,8 +77,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       const newExpense = await expenseService.createExpense(params);
       await refreshExpenses();
       return newExpense;
-    } catch (err: any) {
-      setError(err.message || 'Erro ao criar despesa');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao criar despesa');
       throw err;
     } finally {
       setLoading(false);
@@ -95,8 +95,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       }
       await refreshExpenses();
       return updated;
-    } catch (err: any) {
-      setError(err.message || 'Erro ao atualizar despesa');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao atualizar despesa');
       throw err;
     } finally {
       setLoading(false);
@@ -112,8 +112,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
         setCurrentExpense(null);
       }
       await refreshExpenses();
-    } catch (err: any) {
-      setError(err.message || 'Erro ao deletar despesa');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao deletar despesa');
       throw err;
     } finally {
       setLoading(false);
@@ -127,8 +127,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       const payment = await expenseService.registerPayment(params);
       await refreshExpenses();
       return payment;
-    } catch (err: any) {
-      setError(err.message || 'Erro ao registrar pagamento');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao registrar pagamento');
       throw err;
     } finally {
       setLoading(false);
@@ -140,8 +140,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       setLoading(true);
       setError(null);
       return await expenseService.getExpensePayments(expenseId, userId);
-    } catch (err: any) {
-      setError(err.message || 'Erro ao carregar pagamentos');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao carregar pagamentos');
       throw err;
     } finally {
       setLoading(false);
@@ -153,8 +153,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       setLoading(true);
       setError(null);
       return await expenseService.getMemberBalance(houseId, memberId, competence);
-    } catch (err: any) {
-      setError(err.message || 'Erro ao carregar saldo do membro');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao carregar saldo do membro');
       throw err;
     } finally {
       setLoading(false);
@@ -167,8 +167,8 @@ export const ExpenseProvider: React.FC<ExpenseProviderProps> = ({ children }) =>
       setError(null);
       const summary = await expenseService.getMonthSummary(houseId, competence, userId);
       setMonthSummary(summary);
-    } catch (err: any) {
-      setError(err.message || 'Erro ao carregar resumo do mês');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : 'Erro inesperado') || 'Erro ao carregar resumo do mês');
       throw err;
     } finally {
       setLoading(false);

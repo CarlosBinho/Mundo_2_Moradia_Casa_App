@@ -1,3 +1,7 @@
+# Complemento atual: Firestore direto
+
+A interface dos serviços e os campos públicos das telas são preservados. Veja [FIREBASE-SPARK.md](FIREBASE-SPARK.md) para os campos adicionais de rascunho e os contadores transacionais. `memberships` agora inclui `inviteCode`; `expense_splits` inclui `active`; novas despesas têm IDs determinísticos `{uid}_{requestId}`. A arquitetura anterior de Cloud Functions abaixo é referência histórica.
+
 # Contratos Compartilhados — Moradia
 
 Este documento define os contratos de dados e serviços que todos os integrantes devem seguir. Qualquer alteração deve ser comunicada à equipe e atualizada aqui antes de implementar.
@@ -6,7 +10,7 @@ Este documento define os contratos de dados e serviços que todos os integrantes
 
 | Decisão | Escolha |
 |---|---|
-| Framework mobile | React Native (Expo SDK 52) |
+| Framework mobile | React Native (Expo SDK 57) |
 | Linguagem | TypeScript (strict mode) |
 | Autenticação | Firebase Authentication (Email/Senha) |
 | Banco de dados | Cloud Firestore |
@@ -16,6 +20,18 @@ Este documento define os contratos de dados e serviços que todos os integrantes
 | Linting | ESLint + Prettier |
 
 ## Coleções Firestore
+
+### Complemento da primeira entrega implementada
+
+As gravações de casas, vínculos, despesas, divisões e pagamentos passam pela callable `moradia` (us-central1); o cliente não escreve nessas coleções. Os serviços em `src/services` preservam a API TypeScript e convertem as datas retornadas pelo servidor.
+
+Novos campos: `expenses.dateKey` (YYYY-MM-DD), `expenses.hasPayments` (boolean), `expense_splits.paidCents` (inteiro em centavos). `competence` deriva de `dateKey`, sem conversão pelo fuso do dispositivo.
+
+Novas coleções privadas ao servidor: `user_houses/{uid}` garante uma casa por usuário; `operation_receipts/{uid_operacao_requestId}` guarda resultado e impressão digital do pedido para impedir duplicação nas tentativas. `requestId` deve ser preservado até a operação concluir; alteração no formulário gera outro ID. Edição e exclusão verificam `expectedVersion`.
+
+`amountCents` na divisão representa o valor inicialmente pendente; `paidCents` acumula pagamentos confirmados. O saldo restante é a diferença. O recebedor tem parcela zero. Valores já cobertos na criação não são inventados como pagamentos de um morador. `recipientId=null` significa pagamento direto fora da casa.
+
+Registros antigos precisam de migração administrativa antes do uso; não preencher contadores sem conferir os pagamentos existentes. Consulte [o guia de execução](PRIMEIRA-ENTREGA.md).
 
 ### `users`
 Documento ID: UID do Firebase Auth

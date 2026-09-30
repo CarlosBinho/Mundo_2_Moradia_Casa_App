@@ -1,148 +1,155 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-
-    // Funções auxiliares
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-
-    // Verifica se o usuário é membro de uma casa
-    function isMemberOfHouse(houseId) {
-      return isAuthenticated() &&
-        exists(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + houseId));
-    }
-
-    // Usuários - cada usuário pode ler/escrever apenas seu próprio perfil
-    match /users/{userId} {
-      allow read: if isAuthenticated() && isOwner(userId);
-      allow create: if isAuthenticated() && isOwner(userId)
-        && request.resource.data.uid == userId
-        && request.resource.data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt']);
-      allow update: if isAuthenticated() && isOwner(userId)
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.email == resource.data.email;
-      allow delete: if false;
-    }
-
-    // Permitir leitura de perfil por membros da mesma casa (para exibir nomes)
-    match /users/{userId} {
-      allow read: if isAuthenticated();
-    }
-
-    // Casas - apenas membros podem ler, criação via transação
-    match /houses/{houseId} {
-      allow read: if isAuthenticated() && isMemberOfHouse(houseId);
-      allow create: if isAuthenticated();
-      allow update: if false; // Casas não são editadas neste MVP
-      allow delete: if false;
-    }
-
-    // Vínculos (memberships) - documento ID = userId_houseId
-    match /memberships/{membershipId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
-        request.resource.data.userId == request.auth.uid;
-      allow update: if false;
-      allow delete: if false;
-    }
-
-    // Consulta de convite - permitir busca por inviteCode apenas para autenticados
-    // Não expor lista completa de casas
-    match /house_invites/{inviteCode} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if false;
-      allow delete: if false;
-    }
-
-    // Despesas - apenas membros da casa
-    match /expenses/{expenseId} {
-      allow read: if isAuthenticated() &&
-        isMemberOfHouse(resource.data.houseId);
-      allow create: if isAuthenticated() &&
-        isMemberOfHouse(request.resource.data.houseId) &&
-        request.resource.data.authorId == request.auth.uid &&
-        request.resource.data.totalCents > 0 &&
-        request.resource.data.version == 1 &&
-        request.resource.data.deleted == false;
-      allow update: if isAuthenticated() &&
-        isMemberOfHouse(resource.data.houseId) &&
-        resource.data.authorId == request.auth.uid &&
-        request.resource.data.version == resource.data.version + 1 &&
-        request.resource.data.authorId == resource.data.authorId &&
-        request.resource.data.houseId == resource.data.houseId &&
-        request.resource.data.totalCents == resource.data.totalCents;
-      allow delete: if false; // Exclusão lógica apenas
-    }
-
-    // Divisões de despesa
-    match /expense_splits/{splitId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
-      allow delete: if isAuthenticated();
-    }
-
-    // Pagamentos
-    match /payments/{paymentId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
-        request.resource.data.amountCents > 0 &&
-        request.resource.data.registeredBy == request.auth.uid;
-      allow update: if false; // Pagamentos não são editados
-      allow delete: if false;
-    }
-
-    // Tarefas - apenas membros da casa
-    match /tasks/{taskId} {
-      allow read: if isAuthenticated() &&
-        isMemberOfHouse(resource.data.houseId);
-      allow create: if isAuthenticated() &&
-        isMemberOfHouse(request.resource.data.houseId);
-      allow update: if isAuthenticated() &&
-        isMemberOfHouse(resource.data.houseId);
-      allow delete: if false;
-    }
-
-    // Ocorrências de tarefas
-    match /task_occurrences/{occurrenceId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
-      allow delete: if false;
-    }
-
-    // Itens de compras - apenas membros da casa
-    match /shopping_items/{itemId} {
-      allow read: if isAuthenticated() &&
-        isMemberOfHouse(resource.data.houseId);
-      allow create: if isAuthenticated() &&
-        isMemberOfHouse(request.resource.data.houseId);
-      allow update: if isAuthenticated() &&
-        isMemberOfHouse(resource.data.houseId);
-      allow delete: if false;
-    }
-
-    // Tokens de dispositivo
-    match /device_tokens/{tokenId} {
-      allow read: if isAuthenticated() &&
-        resource.data.userId == request.auth.uid;
-      allow create: if isAuthenticated() &&
-        request.resource.data.userId == request.auth.uid;
-      allow update: if isAuthenticated() &&
-        resource.data.userId == request.auth.uid;
-      allow delete: if isAuthenticated() &&
-        resource.data.userId == request.auth.uid;
-    }
-
-    // Bloquear tudo que não foi explicitamente permitido
-    match /{document=**} {
-      allow read, write: if false;
-    }
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null; }
+  function member(h) { return signed() && exists(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + h)); }
+  function memberAfter(uid,h) { return getAfter(/databases/$(database)/documents/memberships/$(uid + '_' + h)).data.userId == uid; }
+  function cents(n) { return n is int && n >= 0 && n <= 100000000000; }
+  function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+  function expense(e) { return get(/databases/$(database)/documents/expenses/$(e)).data; }
+  function expenseAfter(e) { return getAfter(/databases/$(database)/documents/expenses/$(e)).data; }
+  function author(e) { return signed() && e.authorId == request.auth.uid && member(e.houseId); }
+  function expenseFields(e) {
+   return e.title is string && e.title.size() > 0 && e.title.size() <= 100
+    && cents(e.totalCents) && e.totalCents > 0 && e.date is timestamp
+    && e.dateKey is string && e.dateKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+    && e.competence.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') && e.dateKey.matches('^' + e.competence + '-[0-9]{2}$')
+    && (e.recipientId == null || exists(/databases/$(database)/documents/memberships/$(e.recipientId + '_' + e.houseId)));
   }
+  match /users/{uid} {
+   allow get: if signed() && (request.auth.uid == uid || member(get(/databases/$(database)/documents/user_houses/$(uid)).data.houseId));
+   allow create: if signed() && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['uid','displayName','email','phone','createdAt'])
+    && request.resource.data.uid == uid && request.resource.data.email == request.auth.token.email
+    && request.resource.data.displayName is string && request.resource.data.displayName.size() > 0
+    && request.resource.data.displayName.size() <= 80 && request.resource.data.phone == null
+    && request.resource.data.createdAt == request.time;
+   allow update: if signed() && request.auth.uid == uid && changedOnly(['displayName','phone'])
+    && request.resource.data.displayName is string && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 80
+    && (request.resource.data.phone == null || (request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9]{10,15}$')));
+  }
+  match /user_houses/{uid} {
+   allow get: if signed() && (uid == request.auth.uid || member(resource.data.houseId));
+   allow create: if signed() && uid == request.auth.uid && request.resource.data.keys().hasOnly(['houseId'])
+    && memberAfter(uid,request.resource.data.houseId);
+  }
+  match /houses/{id} {
+   allow get: if member(id);
+   allow create: if signed() && request.resource.data.keys().hasOnly(['id','name','inviteCode','createdBy','createdAt'])
+    && request.resource.data.id == id && request.resource.data.createdBy == request.auth.uid
+    && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50
+    && request.resource.data.inviteCode.matches('^[A-Z2-9]{6}$') && request.resource.data.createdAt == request.time
+    && memberAfter(request.auth.uid,id)
+    && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == id;
+  }
+  match /house_invites/{code} {
+   allow get: if signed();
+   allow create: if signed() && code.matches('^[A-Z2-9]{6}$')
+    && request.resource.data.keys().hasOnly(['houseId','createdAt']) && request.resource.data.createdAt == request.time
+    && !exists(/databases/$(database)/documents/houses/$(request.resource.data.houseId))
+    && getAfter(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.createdBy == request.auth.uid
+    && getAfter(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.inviteCode == code;
+  }
+  match /memberships/{id} {
+   allow read: if signed() && (resource.data.userId == request.auth.uid || member(resource.data.houseId));
+   allow create: if signed() && request.resource.data.keys().hasOnly(['userId','houseId','joinedAt','inviteCode'])
+    && request.resource.data.userId == request.auth.uid && id == request.auth.uid + '_' + request.resource.data.houseId
+    && request.resource.data.joinedAt == request.time
+    && !exists(/databases/$(database)/documents/user_houses/$(request.auth.uid))
+    && getAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid)).data.houseId == request.resource.data.houseId
+    && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == request.resource.data.houseId;
+  }
+  match /operation_receipts/{id} {
+   allow get: if signed() && id.matches('^' + request.auth.uid + '_.*');
+   allow create: if signed() && request.resource.data.keys().hasOnly(['uid','operation','hash','collection','targetId'])
+    && request.resource.data.uid == request.auth.uid && id.matches('^' + request.auth.uid + '_' + request.resource.data.operation + '_[A-Za-z0-9_-]{1,128}$')
+    && request.resource.data.hash is string;
+  }
+  match /expenses/{id} {
+   allow get: if signed() && id.matches('^' + request.auth.uid + '_.*') && !exists(/databases/$(database)/documents/expenses/$(id));
+   allow read: if member(resource.data.houseId);
+   allow create: if signed() && author(request.resource.data) && expenseFields(request.resource.data)
+    && request.resource.data.keys().hasOnly(['id','houseId','authorId','title','totalCents','date','dateKey','competence','recipientId','editing','editRequestId','editHash','editOperation','editPayload','version','updatedAt','deleted','hasPayments','allocationTotalCents','splitCount','lastSplitId','createdAt'])
+    && request.resource.data.id == id && request.resource.data.version == 1
+    && request.resource.data.editing == true && request.resource.data.deleted == false && request.resource.data.hasPayments == false
+    && request.resource.data.allocationTotalCents == 0 && request.resource.data.splitCount == 0
+    && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+   function baseUpdate() { return member(resource.data.houseId) && !resource.data.deleted && request.resource.data.version == resource.data.version + 1 && request.resource.data.updatedAt == request.time; }
+   function beginEdit() {
+    return author(resource.data) && !resource.data.editing && request.resource.data.editing
+     && changedOnly(['title','totalCents','date','dateKey','competence','recipientId','editing','editRequestId','editHash','editOperation','editPayload','version','updatedAt'])
+     && expenseFields(request.resource.data)
+     && (!resource.data.hasPayments || (request.resource.data.totalCents == resource.data.totalCents && request.resource.data.recipientId == resource.data.recipientId));
+   }
+   function splitChange() {
+    let splitId=request.resource.data.lastSplitId;
+    let after=getAfter(/databases/$(database)/documents/expense_splits/$(splitId)).data;
+    let beforeExists=exists(/databases/$(database)/documents/expense_splits/$(splitId));
+    let before=beforeExists ? get(/databases/$(database)/documents/expense_splits/$(splitId)).data : {'active':false,'amountCents':0};
+    return author(resource.data) && resource.data.editing && !resource.data.hasPayments
+     && changedOnly(['allocationTotalCents','splitCount','lastSplitId','version','updatedAt'])
+     && after.expenseId == id
+     && request.resource.data.allocationTotalCents == resource.data.allocationTotalCents + after.amountCents - (before.get('active',true) ? before.amountCents : 0)
+     && request.resource.data.splitCount == resource.data.splitCount + (after.active ? 1 : 0) - (before.get('active',true) ? 1 : 0)
+     && request.resource.data.allocationTotalCents is int && request.resource.data.allocationTotalCents >= 0 && request.resource.data.splitCount >= 0;
+   }
+   function finishEdit() {
+    return author(resource.data) && resource.data.editing && !request.resource.data.editing
+     && changedOnly(['editing','version','updatedAt']) && resource.data.splitCount > 0
+     && resource.data.allocationTotalCents <= resource.data.totalCents
+     && (resource.data.recipientId == null || !exists(/databases/$(database)/documents/expense_splits/$(id + '_' + resource.data.recipientId))
+      || getAfter(/databases/$(database)/documents/expense_splits/$(id + '_' + resource.data.recipientId)).data.amountCents == 0);
+   }
+   function paymentChange() {
+    let p=getAfter(/databases/$(database)/documents/payments/$(request.resource.data.lastPaymentId)).data;
+    return !resource.data.editing && changedOnly(['hasPayments','lastPaymentId','version','updatedAt'])
+     && request.resource.data.hasPayments == true && p.expenseId == id && p.registeredBy == request.auth.uid
+     && !exists(/databases/$(database)/documents/payments/$(request.resource.data.lastPaymentId));
+   }
+   allow update: if baseUpdate() && (beginEdit() || splitChange() || finishEdit() || paymentChange()
+    || (author(resource.data) && !resource.data.editing && changedOnly(['deleted','version','updatedAt']) && request.resource.data.deleted == true));
+  }
+  match /expense_splits/{id} {
+   allow get: if signed() && id.matches('^' + request.auth.uid + '_.*') && !exists(/databases/$(database)/documents/expense_splits/$(id));
+   allow read: if member(expense(resource.data.expenseId).houseId);
+   function valid(e,s) {
+    return s.keys().hasOnly(['expenseId','houseId','memberId','amountCents','paidCents','active'])
+     && id == s.expenseId + '_' + s.memberId && s.houseId == e.houseId
+     && exists(/databases/$(database)/documents/memberships/$(s.memberId + '_' + e.houseId))
+     && cents(s.amountCents) && s.paidCents == 0 && s.active is bool && (s.active || s.amountCents == 0)
+     && (s.memberId != e.recipientId || s.amountCents == 0);
+   }
+   function allocationChange() {
+    let e=expenseAfter(request.resource.data.expenseId);
+    let before=expense(request.resource.data.expenseId);
+    return author(e) && e.editing && !e.hasPayments && e.lastSplitId == id && e.version == before.version + 1 && valid(e,request.resource.data);
+   }
+   function pay() {
+    let e=expenseAfter(resource.data.expenseId);
+    let p=getAfter(/databases/$(database)/documents/payments/$(e.lastPaymentId)).data;
+    return member(e.houseId) && !e.editing && !e.deleted && resource.data.get('active',true)
+     && changedOnly(['paidCents']) && request.resource.data.paidCents == resource.data.paidCents + p.amountCents
+     && request.resource.data.paidCents <= resource.data.amountCents
+     && p.expenseId == resource.data.expenseId && p.payerId == resource.data.memberId
+     && !exists(/databases/$(database)/documents/payments/$(e.lastPaymentId));
+   }
+   allow create: if allocationChange();
+   allow update: if (allocationChange() && resource.data.paidCents == 0) || pay();
+  }
+  match /payments/{id} {
+   allow read: if member(expense(resource.data.expenseId).houseId);
+   allow create: if signed() && request.resource.data.keys().hasOnly(['id','houseId','expenseId','payerId','recipientId','amountCents','registeredBy','paidAt','createdAt'])
+    && request.resource.data.id == id && request.resource.data.registeredBy == request.auth.uid
+    && (request.auth.uid == request.resource.data.payerId || request.auth.uid == expense(request.resource.data.expenseId).recipientId)
+    && member(request.resource.data.houseId) && !expense(request.resource.data.expenseId).deleted && !expense(request.resource.data.expenseId).editing
+    && request.resource.data.houseId == expense(request.resource.data.expenseId).houseId
+    && request.resource.data.recipientId == expense(request.resource.data.expenseId).recipientId
+    && cents(request.resource.data.amountCents) && request.resource.data.amountCents > 0
+    && request.resource.data.createdAt == request.time && request.resource.data.paidAt == request.time
+    && expenseAfter(request.resource.data.expenseId).lastPaymentId == id
+    && getAfter(/databases/$(database)/documents/expense_splits/$(request.resource.data.expenseId + '_' + request.resource.data.payerId)).data.paidCents
+      == get(/databases/$(database)/documents/expense_splits/$(request.resource.data.expenseId + '_' + request.resource.data.payerId)).data.paidCents + request.resource.data.amountCents;
+  }
+  match /{document=**} { allow read, write: if false; }
+ }
 }

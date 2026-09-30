@@ -1,0 +1,646 @@
+import React, { useCallback, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSession } from './Session';
+import { Button, Busy, ErrorText, Field, Page, styles } from '@/ui/kit';
+import * as expenses from '@/services/expenseService';
+import { Expense } from '@/types/expense';
+import {
+  formatCurrency,
+  formatCompetence,
+  getCurrentCompetence,
+  formatDate,
+} from '@/utils/formatters';
+import { inputDate, moneyInput, moneyText } from '@/utils/input';
+import { calculateEqualSplit, validateSplits } from '@/utils/splitCalculator';
+import { newRequestId } from '@/services/api';
+import { DesignIcon } from '@/ui/DesignIcon';
+export type MainRoutes = {
+  Home: undefined;
+  Accounts: undefined;
+  Detail: { expenseId: string };
+  Form: { expenseId?: string } | undefined;
+  House: undefined;
+};
+type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;
+export function Accounts({ navigation }: Props<'Accounts'>) {
+  const { user } = useAuth();
+  const { house } = useSession();
+  const [month, setMonth] = useState(getCurrentCompetence()),
+    [tab, setTab] = useState<'expenses' | 'pending'>('expenses');
+  const [items, setItems] = useState<Expense[]>([]),
+    [details, setDetails] = useState<expenses.ExpenseDetail[]>([]),
+    [busy, setBusy] = useState(true),
+    [error, setError] = useState<string | null>(null),
+    [revision, setRevision] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      void revision;
+      let live = true;
+      setBusy(true);
+      setError(null);
+      setItems([]);
+      setDetails([]);
+      (async () => {
+        try {
+          const list = await expenses.getExpensesByCompetence(
+            house.id,
+            tab === 'pending' ? '' : month,
+            user!.uid,
+          );
+          const ds = await Promise.all(list.map((e) => expenses.getExpenseDetail(e.id, user!.uid)));
+          if (live) {
+            setItems(list);
+            setDetails(ds);
+          }
+        } catch (e) {
+          if (live) setError((e as Error).message);
+        } finally {
+          if (live) setBusy(false);
+        }
+      })();
+      return () => {
+        live = false;
+      };
+    }, [house.id, user, month, tab, revision]),
+  );
+  function shift(n: number) {
+    const [y, m] = month.split('-').map(Number);
+    const d = new Date(y, m - 1 + n, 1);
+    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+  const total = items.reduce((s, e) => s + e.totalCents, 0);
+  return (
+    <Page
+      title="Contas"
+      subtitle={`${house.name} · sua visão como ${user?.displayName}`}
+      back={() => navigation.navigate('Home')}
+    >
+      {tab === 'expenses' && (
+        <View style={[styles.card, styles.row]}>
+          <Button title="‹" secondary onPress={() => shift(-1)} />
+          <Text accessibilityLabel="Mês consultado" style={styles.sub}>
+            {formatCompetence(month)}
+          </Text>
+          <Button title="›" secondary onPress={() => shift(1)} />
+        </View>
+      )}
+      <View style={styles.tabs}>
+        {(['expenses', 'pending'] as const).map((t) => (
+          <View key={t} style={{ flex: 1 }}>
+            <Button
+              title={t === 'expenses' ? 'Despesas da casa' : 'Quem falta pagar'}
+              secondary={tab !== t}
+              onPress={() => setTab(t)}
+            />
+          </View>
+        ))}
+      </View>
+      <Button title="+ Registrar despesa" onPress={() => navigation.navigate('Form')} />
+      {busy ? (
+        <Busy />
+      ) : error ? (
+        <>
+          <ErrorText message={error} />
+          <Button title="Tentar novamente" secondary onPress={() => setRevision((x) => x + 1)} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.sub}>
+            {tab === 'expenses' ? 'Total das despesas deste mês' : 'Pendências de todos os meses'}
+          </Text>
+          <Text style={styles.amount}>
+            {formatCurrency(
+              tab === 'expenses' ? total : details.reduce((s, d) => s + expenses.pending(d), 0),
+            )}
+          </Text>
+          {(tab === 'expenses' ? details : details.filter((d) => expenses.pending(d) > 0)).map(
+            (d) => (
+              <Pressable
+                accessibilityRole="button"
+                key={d.expense.id}
+                style={styles.card}
+                onPress={() => navigation.navigate('Detail', { expenseId: d.expense.id })}
+              >
+                <View style={styles.row}>
+                  <Text style={[styles.heading, { flex: 1 }]}>{d.expense.title}</Text>
+                  <Text style={styles.heading}>
+                    {formatCurrency(
+                      tab === 'expenses' ? d.expense.totalCents : expenses.pending(d),
+                    )}
+                  </Text>
+                  <DesignIcon name="next" />
+                </View>
+                <Text style={styles.sub}>
+                  {formatDate(d.expense.date)} ·{' '}
+                  {expenses.pending(d) > 0
+                    ? `${formatCurrency(expenses.pending(d))} ainda a pagar`
+                    : 'Nada pendente'}
+                </Text>
+              </Pressable>
+            ),
+          )}
+          {(tab === 'expenses' ? details : details.filter((d) => expenses.pending(d) > 0))
+            .length === 0 && (
+            <Text style={styles.sub}>
+              {tab === 'expenses' ? 'Nenhuma despesa neste mês.' : 'Nenhum pagamento pendente.'}
+            </Text>
+          )}
+        </>
+      )}
+    </Page>
+  );
+}
+export function Detail({ route, navigation }: Props<'Detail'>) {
+  const { user } = useAuth();
+  const { members } = useSession();
+  const [detail, setDetail] = useState<expenses.ExpenseDetail | null>(null),
+    [error, setError] = useState<string | null>(null),
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true),
+    [version, setVersion] = useState(0),
+    [deleting, setDeleting] = useState(false),
+    [payer, setPayer] = useState<string | null>(null),
+    [amount, setAmount] = useState('');
+  const request = useRef(newRequestId()),
+    lock = useRef(false);
+  const name = (id: string | null) =>
+    id === null
+      ? 'Pagamento direto (fora da casa)'
+      : members.find((m) => m.userId === id)?.displayName || 'Morador';
+  useFocusEffect(
+    useCallback(() => {
+      void version;
+      let live = true;
+      setLoading(true);
+      setError(null);
+      expenses
+        .getExpenseDetail(route.params.expenseId, user!.uid)
+        .then((d) => {
+          if (live) setDetail(d);
+        })
+        .catch((e) => {
+          if (live) setError(e.message);
+        })
+        .finally(() => {
+          if (live) setLoading(false);
+        });
+      return () => {
+        live = false;
+      };
+    }, [route.params.expenseId, user, version]),
+  );
+  async function act() {
+    if (!detail || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      if (deleting) {
+        await expenses.deleteExpense(
+          detail.expense.id,
+          user!.uid,
+          detail.expense.version,
+          request.current,
+        );
+        navigation.navigate('Accounts');
+      } else if (payer) {
+        await expenses.registerPayment({
+          expenseId: detail.expense.id,
+          payerId: payer,
+          amountCents: moneyInput(amount),
+          registeredBy: user!.uid,
+          requestId: request.current,
+        });
+        setPayer(null);
+        setVersion((v) => v + 1);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+  return (
+    <Page title="Detalhes da despesa" back={() => navigation.goBack()}>
+      {loading ? (
+        <Busy />
+      ) : !detail ? (
+        <Button title="Tentar novamente" onPress={() => setVersion((v) => v + 1)} />
+      ) : (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.heading}>{detail.expense.title}</Text>
+            <Text style={styles.sub}>TOTAL DA DESPESA</Text>
+            <Text style={styles.amount}>{formatCurrency(detail.expense.totalCents)}</Text>
+            <Text style={styles.sub}>{formatDate(detail.expense.date)}</Text>
+            <Text style={styles.sub}>
+              {detail.expense.recipientId
+                ? `Quem recebe: ${name(detail.expense.recipientId)}`
+                : 'Cada pessoa paga diretamente fora da casa.'}
+            </Text>
+          </View>
+          {user?.uid === detail.expense.authorId && !deleting && !payer && (
+            <View style={styles.row}>
+              <Button
+                title="Editar despesa"
+                secondary
+                onPress={() => navigation.navigate('Form', { expenseId: detail.expense.id })}
+              />
+              <Button
+                title="Excluir"
+                secondary
+                onPress={() => {
+                  setDeleting(true);
+                  request.current = newRequestId();
+                }}
+              />
+            </View>
+          )}
+          {deleting ? (
+            <View style={styles.card}>
+              <Text style={styles.heading}>Excluir esta despesa?</Text>
+              <Text style={styles.sub}>
+                Esta despesa deixará de aparecer na lista e nos totais da casa.
+              </Text>
+              <Button
+                title={busy ? 'Aguarde…' : 'Sim, excluir despesa'}
+                danger
+                disabled={busy}
+                onPress={() => void act()}
+              />
+              <Button
+                title="Cancelar"
+                secondary
+                disabled={busy}
+                onPress={() => setDeleting(false)}
+              />
+            </View>
+          ) : payer ? (
+            <View style={styles.card}>
+              <Text style={styles.heading}>Registrar pagamento de {name(payer)}</Text>
+              <Text style={styles.sub}>
+                Confirme somente um pagamento já realizado fora do aplicativo.
+              </Text>
+              <Field
+                label="Valor pago (R$)"
+                keyboardType="decimal-pad"
+                value={amount}
+                onChangeText={(v) => {
+                  setAmount(v);
+                  request.current = newRequestId();
+                }}
+              />
+              <Button
+                title={busy ? 'Aguarde…' : 'Confirmar pagamento'}
+                disabled={busy}
+                onPress={() => void act()}
+              />
+              <Button title="Cancelar" secondary disabled={busy} onPress={() => setPayer(null)} />
+            </View>
+          ) : (
+            <>
+              <Text style={styles.heading}>Quanto ainda falta pagar</Text>
+              {detail.splits.map((s) => {
+                const left = expenses.pending(detail, s.memberId);
+                return (
+                  <View key={s.memberId} style={styles.card}>
+                    <View style={styles.row}>
+                      <Text style={styles.heading}>{name(s.memberId)}</Text>
+                      <Text style={styles.heading}>{formatCurrency(left)}</Text>
+                    </View>
+                    <Text style={styles.sub}>
+                      {left
+                        ? `Pagar ${detail.expense.recipientId ? 'para ' + name(detail.expense.recipientId) : 'diretamente fora da casa'}`
+                        : 'Nada pendente'}
+                    </Text>
+                    {left > 0 &&
+                      (user?.uid === s.memberId || user?.uid === detail.expense.recipientId) && (
+                        <Button
+                          title="Registrar pagamento"
+                          secondary
+                          onPress={() => {
+                            setPayer(s.memberId);
+                            setAmount(moneyText(left));
+                            request.current = newRequestId();
+                          }}
+                        />
+                      )}
+                  </View>
+                );
+              })}
+              <Text style={styles.heading}>Pagamentos registrados</Text>
+              {detail.payments.length ? (
+                detail.payments.map((p) => (
+                  <Text key={p.id} style={styles.sub}>
+                    {name(p.payerId)} · {formatCurrency(p.amountCents)} · {formatDate(p.paidAt)} ·
+                    registrado por {name(p.registeredBy)}
+                  </Text>
+                ))
+              ) : (
+                <Text style={styles.sub}>Nenhum pagamento registrado no aplicativo.</Text>
+              )}
+            </>
+          )}
+        </>
+      )}
+      <ErrorText message={error} />
+      {error && detail && (
+        <Button
+          title="Atualizar dados"
+          secondary
+          onPress={() => {
+            setPayer(null);
+            setDeleting(false);
+            setVersion((v) => v + 1);
+          }}
+        />
+      )}
+    </Page>
+  );
+}
+export function ExpenseForm({ route, navigation }: Props<'Form'>) {
+  const { user } = useAuth();
+  const { house, members } = useSession();
+  const [original, setOriginal] = useState<expenses.ExpenseDetail | null>(null),
+    [loading, setLoading] = useState(!!route.params?.expenseId),
+    [loadFailed, setLoadFailed] = useState(false);
+  const [title, setTitle] = useState(''),
+    [total, setTotal] = useState(''),
+    [date, setDate] = useState(formatDate(new Date())),
+    [recipient, setRecipient] = useState<string | null>(user!.uid),
+    [amounts, setAmounts] = useState<Record<string, string>>({}),
+    [selected, setSelected] = useState<string[]>(members.map((m) => m.userId)),
+    [review, setReview] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState<string | null>(null),
+    [picker, setPicker] = useState(false);
+  const request = useRef(newRequestId()),
+    lock = useRef(false);
+  const id = route.params?.expenseId;
+  const frozen = !!original?.payments.length;
+  useFocusEffect(
+    useCallback(() => {
+      if (!id) return;
+      let live = true;
+      setLoading(true);
+      expenses
+        .getExpenseDetail(id, user!.uid)
+        .then((d) => {
+          if (!live) return;
+          setOriginal(d);
+          setTitle(d.expense.title);
+          setTotal(moneyText(d.expense.totalCents));
+          setDate(formatDate(d.expense.date));
+          setRecipient(d.expense.recipientId);
+          setSelected(d.splits.map((s) => s.memberId));
+          setAmounts(
+            Object.fromEntries(d.splits.map((s) => [s.memberId, moneyText(s.amountCents)])),
+          );
+          setLoadFailed(false);
+        })
+        .catch((e) => {
+          if (live) {
+            setError(e.message);
+            setLoadFailed(true);
+          }
+        })
+        .finally(() => {
+          if (live) setLoading(false);
+        });
+      return () => {
+        live = false;
+      };
+    }, [id, user]),
+  );
+  function changed() {
+    setReview(false);
+    request.current = newRequestId();
+  }
+  function values() {
+    const totalCents = moneyInput(total),
+      when = inputDate(date);
+    const splits = selected.map((memberId) => ({
+      expenseId: id || '',
+      memberId,
+      amountCents: memberId === recipient ? 0 : moneyInput(amounts[memberId] || '0'),
+    }));
+    const valid = validateSplits(splits, totalCents);
+    if (!valid.valid) throw new Error(valid.message);
+    if (!title.trim() || title.trim().length > 100)
+      throw new Error('Informe um título de até 100 caracteres.');
+    return { totalCents, when, splits };
+  }
+  function preview() {
+    try {
+      values();
+      setError(null);
+      setReview(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  function equal() {
+    try {
+      const result = calculateEqualSplit(moneyInput(total), selected, recipient);
+      setAmounts(Object.fromEntries(result.map((s) => [s.memberId, moneyText(s.amountCents)])));
+      changed();
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function save() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const v = values();
+      let e: Expense;
+      if (id && original) {
+        e = await expenses.updateExpense({
+          expenseId: id,
+          userId: user!.uid,
+          title,
+          date: v.when,
+          expectedVersion: original.expense.version,
+          requestId: request.current,
+          ...(!frozen
+            ? { totalCents: v.totalCents, recipientId: recipient, splits: v.splits }
+            : {}),
+        });
+      } else {
+        e = await expenses.createExpense({
+          houseId: house.id,
+          authorId: user!.uid,
+          title,
+          totalCents: v.totalCents,
+          date: v.when,
+          competence: expenses.dateKey(v.when).slice(0, 7),
+          recipientId: recipient,
+          splits: v.splits,
+          requestId: request.current,
+        });
+      }
+      if (id) navigation.goBack();
+      else navigation.replace('Detail', { expenseId: e.id });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  const recipientName =
+    members.find((m) => m.userId === recipient)?.displayName || 'Ninguém — pagamento direto';
+  return (
+    <Page
+      title={review ? 'Conferir despesa' : id ? 'Editar despesa' : 'Registrar despesa'}
+      subtitle="Informe os valores que ainda faltam pagar."
+      back={() => (review ? setReview(false) : navigation.goBack())}
+    >
+      {loading ? (
+        <Busy />
+      ) : loadFailed ? (
+        <Text style={styles.sub}>Não foi possível carregar. Volte e abra a despesa novamente.</Text>
+      ) : review ? (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.heading}>{title}</Text>
+            <Text style={styles.amount}>{formatCurrency(values().totalCents)}</Text>
+            <Text style={styles.sub}>
+              {date} · {recipientName}
+            </Text>
+            {values().splits.map((s) => (
+              <Text key={s.memberId} style={styles.sub}>
+                {members.find((m) => m.userId === s.memberId)?.displayName}:{' '}
+                {formatCurrency(s.amountCents)} inicialmente pendentes
+              </Text>
+            ))}
+          </View>
+          <Button
+            title={busy ? 'Salvando…' : 'Salvar despesa'}
+            disabled={busy}
+            onPress={() => void save()}
+          />
+          <Button
+            title="Voltar e editar"
+            secondary
+            disabled={busy}
+            onPress={() => setReview(false)}
+          />
+        </>
+      ) : (
+        <>
+          <Field
+            label="Título da despesa"
+            value={title}
+            maxLength={100}
+            onChangeText={(v) => {
+              setTitle(v);
+              changed();
+            }}
+          />
+          <Field
+            label="Total da despesa (R$)"
+            value={total}
+            placeholder="180,00"
+            keyboardType="decimal-pad"
+            editable={!frozen}
+            onChangeText={(v) => {
+              setTotal(v);
+              changed();
+            }}
+          />
+          <Field
+            label="Data (DD/MM/AAAA)"
+            value={date}
+            keyboardType="numbers-and-punctuation"
+            onChangeText={(v) => {
+              setDate(v);
+              changed();
+            }}
+          />
+          <Text style={styles.label}>Quem vai receber?</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Selecionar quem recebe"
+            disabled={frozen}
+            onPress={() => setPicker(!picker)}
+            style={[styles.input, styles.row]}
+          >
+            <Text style={styles.sub}>{recipientName}</Text>
+            <DesignIcon name="dropdown" />
+          </Pressable>
+          {picker &&
+            [
+              ...members.map((m) => ({ id: m.userId, name: m.displayName })),
+              { id: null, name: 'Ninguém — pagamento direto' },
+            ].map((m) => (
+              <Button
+                key={m.id || 'direct'}
+                title={m.name}
+                secondary
+                onPress={() => {
+                  setRecipient(m.id);
+                  setPicker(false);
+                  changed();
+                }}
+              />
+            ))}
+          {frozen ? (
+            <Text style={styles.sub}>
+              Há pagamentos registrados. Apenas título e data podem ser alterados.
+            </Text>
+          ) : (
+            <>
+              <Text style={styles.heading}>Quanto ainda falta pagar?</Text>
+              <Text style={styles.sub}>
+                Marque quem participa da divisão. Zero significa que não há cobrança pendente.
+              </Text>
+              <Button title="Sugerir divisão igual do total" secondary onPress={equal} />
+            </>
+          )}
+          {members.map((m) => (
+            <View key={m.userId} style={styles.card}>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: selected.includes(m.userId), disabled: frozen }}
+                disabled={frozen}
+                onPress={() => {
+                  setSelected((s) =>
+                    s.includes(m.userId) ? s.filter((x) => x !== m.userId) : [...s, m.userId],
+                  );
+                  changed();
+                }}
+              >
+                <Text style={styles.heading}>
+                  {selected.includes(m.userId) ? '☑' : '☐'} {m.displayName}
+                  {recipient === m.userId ? ' · recebe' : ''}
+                </Text>
+              </Pressable>
+              {selected.includes(m.userId) && (
+                <Field
+                  label={`${frozen ? 'Valor pendente inicial' : 'Valor pendente'} de ${m.displayName} (R$)`}
+                  value={recipient === m.userId ? '0,00' : amounts[m.userId] || '0,00'}
+                  editable={!frozen && recipient !== m.userId}
+                  keyboardType="decimal-pad"
+                  onChangeText={(v) => {
+                    setAmounts((a) => ({ ...a, [m.userId]: v }));
+                    changed();
+                  }}
+                />
+              )}
+            </View>
+          ))}
+          <Button title="Conferir despesa" onPress={preview} />
+        </>
+      )}
+      <ErrorText message={error} />
+    </Page>
+  );
+}

@@ -1,3 +1,7 @@
+# Decisão atual — 29/09/2026
+
+A equipe escolheu manter o plano Firebase Spark gratuito. O app usa Auth e Firestore direto, com regras e transações no lugar de Cloud Functions. O código anterior foi preservado. Consulte [FIREBASE-SPARK.md](FIREBASE-SPARK.md).
+
 # Registro de Decisões — Moradia
 
 ## Decisões Tomadas
@@ -15,6 +19,8 @@
 | 2026-09-27 | Rodízio cíclico com índice | Simples, previsível e testável | Emanuel Henrique |
 
 ## Decisões Pendentes
+
+Complemento implementado para a primeira entrega: operações sensíveis validadas no servidor Firebase Functions, identificador de tentativa para evitar duplicidade, trava transacional de casa por usuário, contador de pagamentos e data civil sem alteração por fuso. Nenhum serviço remoto foi publicado. O uso de Functions no Firebase real exige decisão da equipe sobre faturamento; os emuladores locais funcionam sem essa ativação.
 
 | Assunto | Opções | Status |
 |---|---|---|
