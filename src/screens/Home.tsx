@@ -31,20 +31,24 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
       let live = true;
       setError(null);
 
-      Promise.all([
+      Promise.allSettled([
         getMemberBalance(house.id, user!.uid, ''),
         getCurrentOccurrences(house.id, user!.uid),
         getHouseShoppingItems(house.id, user!.uid),
-      ])
-        .then(([b, occs, items]) => {
-          if (!live) return;
-          setBalance(b);
-          setTaskOccurrences(occs);
-          setShoppingItems(items);
-        })
-        .catch((e) => {
-          if (live) setError(e.message);
-        });
+      ]).then(([resBalance, resOccs, resItems]) => {
+        if (!live) return;
+        if (resBalance.status === 'fulfilled') {
+          setBalance(resBalance.value);
+        } else {
+          setError((resBalance.reason as Error)?.message || 'Erro ao carregar saldo');
+        }
+        if (resOccs.status === 'fulfilled') {
+          setTaskOccurrences(resOccs.value);
+        }
+        if (resItems.status === 'fulfilled') {
+          setShoppingItems(resItems.value);
+        }
+      });
 
       return () => {
         live = false;
