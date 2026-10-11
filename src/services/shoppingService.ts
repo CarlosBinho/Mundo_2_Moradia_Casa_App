@@ -128,11 +128,11 @@ export const getHouseShoppingItems = async (
   const itemsQuery = query(
     collection(db, SHOPPING_COLLECTION),
     where('houseId', '==', houseId),
-    orderBy('addedAt', 'desc'),
   );
 
   const snapshot = await getDocs(itemsQuery);
-  return snapshot.docs.map((d) => docToShoppingItem(d.id, d.data()));
+  const items = snapshot.docs.map((d) => docToShoppingItem(d.id, d.data()));
+  return items.sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime());
 };
 
 // ============================
@@ -254,13 +254,13 @@ export const subscribeHouseShoppingItems = (
   const itemsQuery = query(
     collection(db, SHOPPING_COLLECTION),
     where('houseId', '==', houseId),
-    orderBy('addedAt', 'desc'),
   );
 
   return onSnapshot(
     itemsQuery,
     (snapshot) => {
       const items = snapshot.docs.map((d) => docToShoppingItem(d.id, d.data()));
+      items.sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime());
       callback(items);
     },
     (err) => {

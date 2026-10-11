@@ -223,12 +223,13 @@ export const getHouseTasks = async (
   const tasksQuery = query(
     collection(db, TASKS_COLLECTION),
     where('houseId', '==', houseId),
-    where('active', '==', true),
-    orderBy('createdAt', 'desc'),
   );
 
   const snapshot = await getDocs(tasksQuery);
-  return snapshot.docs.map((d) => docToTask(d.data()));
+  return snapshot.docs
+    .map((d) => docToTask(d.data()))
+    .filter((t) => t.active)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 };
 
 // ============================
@@ -334,11 +335,12 @@ export const getTaskOccurrences = async (
   const occQuery = query(
     collection(db, OCCURRENCES_COLLECTION),
     where('taskId', '==', taskId),
-    orderBy('dueDate', 'desc'),
   );
 
   const snapshot = await getDocs(occQuery);
-  let occurrences = snapshot.docs.map((d) => docToOccurrence(d.data()));
+  let occurrences = snapshot.docs
+    .map((d) => docToOccurrence(d.data()))
+    .sort((a, b) => b.dueDate.getTime() - a.dueDate.getTime());
 
   // Filtrar por mês se solicitado
   if (options?.month) {
@@ -369,12 +371,13 @@ export const getCurrentOccurrences = async (
   const occQuery = query(
     collection(db, OCCURRENCES_COLLECTION),
     where('houseId', '==', houseId),
-    where('status', 'in', ['pending', 'overdue']),
-    orderBy('dueDate', 'asc'),
   );
 
   const snapshot = await getDocs(occQuery);
-  return snapshot.docs.map((d) => docToOccurrence(d.data()));
+  return snapshot.docs
+    .map((d) => docToOccurrence(d.data()))
+    .filter((occ) => occ.status === 'pending' || occ.status === 'overdue')
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 };
 
 // ============================
@@ -393,12 +396,13 @@ export const getMyOccurrences = async (
     collection(db, OCCURRENCES_COLLECTION),
     where('houseId', '==', houseId),
     where('assigneeId', '==', userId),
-    where('status', 'in', ['pending', 'overdue']),
-    orderBy('dueDate', 'asc'),
   );
 
   const snapshot = await getDocs(occQuery);
-  return snapshot.docs.map((d) => docToOccurrence(d.data()));
+  return snapshot.docs
+    .map((d) => docToOccurrence(d.data()))
+    .filter((occ) => occ.status === 'pending' || occ.status === 'overdue')
+    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 };
 
 // ============================

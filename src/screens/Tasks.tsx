@@ -263,17 +263,37 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                 onPress={() => toggleMemberSelection(m.userId)}
                 style={[
                   styles.card,
-                  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+                  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
                   isSelected && { borderColor: colors.primary, backgroundColor: colors.soft },
                 ]}
               >
-                <Text style={styles.heading}>
+                <Text
+                  style={[styles.heading, { flex: 1 }]}
+                  numberOfLines={1}
+                >
                   {m.displayName}
                   {m.userId === user?.uid ? ' (você)' : ''}
                 </Text>
-                <Text style={{ color: isSelected ? colors.primary : colors.muted, fontWeight: '700' }}>
-                  {isSelected ? '✓ Incluso' : '+ Adicionar'}
-                </Text>
+                <View
+                  style={{
+                    backgroundColor: isSelected ? colors.primary : 'white',
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    borderWidth: isSelected ? 0 : 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: isSelected ? 'white' : colors.muted,
+                      fontWeight: '700',
+                      fontSize: 12,
+                    }}
+                  >
+                    {isSelected ? '✓ Incluso' : '+ Adicionar'}
+                  </Text>
+                </View>
               </Pressable>
             );
           })}
