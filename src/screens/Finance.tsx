@@ -23,6 +23,8 @@ export type MainRoutes = {
   Detail: { expenseId: string };
   Form: { expenseId?: string } | undefined;
   House: undefined;
+  Tasks: undefined;
+  Shopping: undefined;
 };
 type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;
 export function Accounts({ navigation }: Props<'Accounts'>) {
