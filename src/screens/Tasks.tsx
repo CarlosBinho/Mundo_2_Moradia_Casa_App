@@ -34,6 +34,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   );
 
   const loadData = useCallback(() => {
+    void revision;
     let live = true;
     setBusy(true);
     setError(null);

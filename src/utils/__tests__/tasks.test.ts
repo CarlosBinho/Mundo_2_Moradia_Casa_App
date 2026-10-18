@@ -15,7 +15,7 @@ describe('Regras do Módulo de Tarefas e Rodízio (E2.1)', () => {
 
   test('Rodízio circular funciona corretamente com 2 pessoas', () => {
     const order = ['user-1', 'user-2'];
-    let currentIdx = 0;
+    const currentIdx = 0;
 
     let res = getNextAssignee(order, currentIdx);
     expect(res.nextAssignee).toBe('user-2');

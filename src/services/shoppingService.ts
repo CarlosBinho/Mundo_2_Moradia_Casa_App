@@ -8,7 +8,6 @@ import {
   deleteDoc,
   query,
   where,
-  orderBy,
   onSnapshot,
   serverTimestamp,
   Timestamp,
@@ -156,7 +155,6 @@ export const updateShoppingItemStatus = async (
     throw new Error('Você não tem permissão para alterar este item');
   }
 
-  const now = new Date();
   const updates: Record<string, unknown> = {
     status,
     lastChangedBy: userId,
