@@ -4,6 +4,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Entry, HouseEntry } from '@/screens/Entry';
 import { Accounts, Detail, ExpenseForm, MainRoutes } from '@/screens/Finance';
 import { Home, HouseScreen } from '@/screens/Home';
+import { TasksScreen } from '@/screens/Tasks';
+import { ShoppingScreen } from '@/screens/Shopping';
 import { Session } from '@/screens/Session';
 import { House, HouseMember } from '@/types/house';
 import * as service from '@/services/houseService';
@@ -66,6 +68,8 @@ function SignedIn() {
         <Stack.Screen name="Detail" component={Detail} />
         <Stack.Screen name="Form" component={ExpenseForm} />
         <Stack.Screen name="House" component={HouseScreen} />
+        <Stack.Screen name="Tasks" component={TasksScreen} />
+        <Stack.Screen name="Shopping" component={ShoppingScreen} />
       </Stack.Navigator>
     </Session.Provider>
   );

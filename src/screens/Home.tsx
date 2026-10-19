@@ -1,55 +1,84 @@
 import React, { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, Busy, ErrorText, Field, Page, styles } from '@/ui/kit';
+import { Button, Busy, ErrorText, Field, Page, colors, styles } from '@/ui/kit';
 import { getMemberBalance } from '@/services/expenseService';
+import { getCurrentOccurrences } from '@/services/taskService';
+import { getHouseShoppingItems } from '@/services/shoppingService';
 import { MemberBalance } from '@/types/expense';
-import { formatCurrency } from '@/utils/formatters';
+import { TaskOccurrence } from '@/types/task';
+import { ShoppingItem } from '@/types/shopping';
+import { formatCurrency, formatDate } from '@/utils/formatters';
+
 export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>) {
   const { user } = useAuth();
   const { house, members } = useSession();
-  const [balance, setBalance] = useState<MemberBalance | null>(null),
-    [error, setError] = useState<string | null>(null),
-    [retry, setRetry] = useState(0);
+
+  const [balance, setBalance] = useState<MemberBalance | null>(null);
+  const [taskOccurrences, setTaskOccurrences] = useState<TaskOccurrence[]>([]);
+  const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+
   useFocusEffect(
     useCallback(() => {
       void retry;
       let live = true;
-      setBalance(null);
       setError(null);
-      getMemberBalance(house.id, user!.uid, '')
-        .then((b) => {
-          if (live) setBalance(b);
-        })
-        .catch((e) => {
-          if (live) setError(e.message);
-        });
+
+      Promise.allSettled([
+        getMemberBalance(house.id, user!.uid, ''),
+        getCurrentOccurrences(house.id, user!.uid),
+        getHouseShoppingItems(house.id, user!.uid),
+      ]).then(([resBalance, resOccs, resItems]) => {
+        if (!live) return;
+        if (resBalance.status === 'fulfilled') {
+          setBalance(resBalance.value);
+        } else {
+          setError((resBalance.reason as Error)?.message || 'Erro ao carregar saldo');
+        }
+        if (resOccs.status === 'fulfilled') {
+          setTaskOccurrences(resOccs.value);
+        }
+        if (resItems.status === 'fulfilled') {
+          setShoppingItems(resItems.value);
+        }
+      });
+
       return () => {
         live = false;
       };
     }, [house.id, user, retry]),
   );
+
+  const pendingShoppingCount = shoppingItems.filter((i) => i.status === 'pending').length;
+  const myPendingTasks = taskOccurrences.filter((occ) => occ.assigneeId === user?.uid);
+  const nextTask = myPendingTasks[0];
+
   return (
     <Page
       title={`Oi, ${user?.displayName.split(' ')[0]}.`}
       subtitle="Tudo da sua casa, no seu ritmo."
     >
+      {/* Informações da Casa */}
       <View style={styles.card}>
         <Text style={styles.heading}>{house.name}</Text>
-        <Text style={styles.sub}>{members.length} moradores</Text>
+        <Text style={styles.sub}>{members.length} moradores cadastrados</Text>
         <Button
-          title="Minha casa e convite"
+          title="Minha casa, moradores e convite"
           secondary
           onPress={() => navigation.navigate('House')}
         />
       </View>
-      <Text style={styles.heading}>Contas da casa</Text>
-      <Text style={styles.sub}>Pendências de todos os meses</Text>
+
+      {/* Contas da Casa */}
+      <Text style={styles.heading}>Contas e Finanças</Text>
+      <Text style={styles.sub}>Balanço financeiro atual</Text>
       {balance ? (
         <>
           <View style={styles.card}>
@@ -71,72 +100,169 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
       )}
       <Button title="Ver despesas e pagamentos" onPress={() => navigation.navigate('Accounts')} />
       <Button title="+ Registrar despesa" secondary onPress={() => navigation.navigate('Form')} />
-      <Text style={styles.sub}>
-        Tarefas, compras e notificações serão disponibilizadas na segunda entrega.
-      </Text>
+
+      {/* Tarefas Domésticas */}
+      <Text style={[styles.heading, { marginTop: 12 }]}>Tarefas Domésticas</Text>
+      <Text style={styles.sub}>Escalas e rodízio da moradia</Text>
+      <View style={styles.card}>
+        {nextTask ? (
+          <>
+            <Text style={[styles.sub, { color: colors.primary, fontWeight: '700' }]}>
+              Sua próxima tarefa pendente:
+            </Text>
+            <Text style={styles.heading}>Prazo: {formatDate(nextTask.dueDate)}</Text>
+            <Text style={styles.sub}>
+              {myPendingTasks.length > 1
+                ? `Você tem ${myPendingTasks.length} tarefas pendentes atribuídas a você.`
+                : 'Você tem 1 tarefa sob sua responsabilidade.'}
+            </Text>
+          </>
+        ) : taskOccurrences.length > 0 ? (
+          <>
+            <Text style={styles.heading}>{taskOccurrences.length} tarefas ativas na casa</Text>
+            <Text style={styles.sub}>
+              Você está em dia com as suas obrigações no momento!
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.sub}>Nenhuma tarefa cadastrada no momento.</Text>
+        )}
+        <Button
+          title="Ver escala de tarefas"
+          secondary
+          onPress={() => navigation.navigate('Tasks')}
+        />
+      </View>
+
+      {/* Compras Compartilhadas */}
+      <Text style={[styles.heading, { marginTop: 12 }]}>Lista de Compras</Text>
+      <Text style={styles.sub}>Itens compartilhados em tempo real</Text>
+      <View style={styles.card}>
+        <Text style={styles.heading}>
+          {pendingShoppingCount === 0
+            ? 'Despensa abastecida'
+            : `${pendingShoppingCount} item(s) a comprar`}
+        </Text>
+        <Text style={styles.sub}>
+          {pendingShoppingCount === 0
+            ? 'Todos os itens necessários já foram comprados.'
+            : 'Adicione novos itens ou marque o que já foi para o carrinho.'}
+        </Text>
+        <Button
+          title="Ver lista de compras"
+          secondary
+          onPress={() => navigation.navigate('Shopping')}
+        />
+      </View>
     </Page>
   );
 }
+
 export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'House'>) {
   const { house, members } = useSession();
   const { user, signOut, updateProfile } = useAuth();
-  const [phone, setPhone] = useState(user?.phone || ''),
-    [notice, setNotice] = useState(''),
-    [error, setError] = useState<string | null>(null),
-    [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   async function save() {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
       await updateProfile({ phone: phone || null });
-      setNotice('Contato atualizado.');
+      setNotice('Contato atualizado com sucesso.');
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
+
+  function openWhatsApp(rawPhone: string | null | undefined) {
+    if (!rawPhone) return;
+    const digits = rawPhone.replace(/\D/g, '');
+    if (digits.length < 10) return;
+    const fullNumber = digits.length <= 11 ? `55${digits}` : digits;
+    const url = `https://wa.me/${fullNumber}`;
+    Linking.openURL(url).catch(() => {
+      setError('Não foi possível abrir o WhatsApp neste dispositivo.');
+    });
+  }
+
   return (
     <Page title={house.name} back={() => navigation.goBack()}>
       <View style={styles.card}>
-        <Text style={styles.sub}>CÓDIGO DE CONVITE</Text>
+        <Text style={styles.sub}>CÓDIGO DE CONVITE DA CASA</Text>
         <Text style={styles.amount}>{house.inviteCode}</Text>
         <Button
-          title="Copiar código"
+          title="Copiar código de convite"
           secondary
           onPress={() =>
             void Clipboard.setStringAsync(house.inviteCode)
-              .then(() => setNotice('Código copiado.'))
-              .catch(() => setError('Não foi possível copiar.'))
+              .then(() => setNotice('Código copiado para a área de transferência.'))
+              .catch(() => setError('Não foi possível copiar o código.'))
           }
         />
       </View>
-      <Text style={styles.heading}>Moradores</Text>
-      {members.map((m) => (
-        <View key={m.userId} style={styles.card}>
-          <Text style={styles.heading}>
-            {m.displayName}
-            {m.userId === user?.uid ? ' (você)' : ''}
-          </Text>
-        </View>
-      ))}
-      <Field
-        label="Seu telefone com DDD e código do país (opcional)"
-        value={phone}
-        onChangeText={setPhone}
-        keyboardType="phone-pad"
-      />
-      <Button
-        title={busy ? 'Salvando…' : 'Salvar contato'}
-        disabled={busy}
-        onPress={() => void save()}
-      />
-      {!!notice && <Text style={styles.sub}>{notice}</Text>}
+
+      <Text style={styles.heading}>Moradores da Casa</Text>
+      <Text style={styles.sub}>Contatos dos integrantes:</Text>
+      {members.map((m) => {
+        const isMe = m.userId === user?.uid;
+        const hasPhone = !!m.phone && m.phone.replace(/\D/g, '').length >= 10;
+
+        return (
+          <View key={m.userId} style={styles.card}>
+            <View style={styles.row}>
+              <Text style={styles.heading}>
+                {m.displayName}
+                {isMe ? ' (você)' : ''}
+              </Text>
+            </View>
+
+            {hasPhone ? (
+              <Text style={styles.sub}>Tel: {m.phone}</Text>
+            ) : (
+              <Text style={[styles.sub, { fontStyle: 'italic' }]}>
+                {isMe ? 'Informe seu telefone abaixo' : 'Telefone não informado'}
+              </Text>
+            )}
+
+            {!isMe && hasPhone && (
+              <Button
+                title="Conversar no WhatsApp"
+                secondary
+                onPress={() => openWhatsApp(m.phone)}
+              />
+            )}
+          </View>
+        );
+      })}
+
+      <View style={{ marginTop: 16 }}>
+        <Field
+          label="Seu telefone com DDD (somente números)"
+          placeholder="Ex: 81987654321"
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+        />
+        <Button
+          title={busy ? 'Salvando contato...' : 'Salvar meu contato'}
+          disabled={busy}
+          onPress={() => void save()}
+        />
+      </View>
+
+      {!!notice && <Text style={[styles.sub, { color: '#2d8a4e' }]}>{notice}</Text>}
       <ErrorText message={error} />
+
       <Button
         title="Sair da conta"
         secondary
+        danger
         onPress={() => void signOut().catch((e) => setError(e.message))}
       />
     </Page>
