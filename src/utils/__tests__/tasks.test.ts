@@ -1,4 +1,11 @@
-import { getFrequencyDays, formatTaskFrequency } from '@/services/taskService';
+import {
+  getFrequencyDays,
+  formatTaskFrequency,
+  getHouseOccurrencesByMonth,
+  getOccurrenceById,
+} from '@/services/taskService';
+import { getDocs, getDoc } from 'firebase/firestore';
+import { verifyMembership } from '@/services/houseService';
 
 jest.mock('@/config/firebase', () => ({ db: {} }));
 jest.mock('@/services/houseService', () => ({ verifyMembership: jest.fn() }));
@@ -13,7 +20,11 @@ jest.mock('firebase/firestore', () => ({
   where: jest.fn(),
   runTransaction: jest.fn(),
   serverTimestamp: jest.fn(),
-  Timestamp: { fromDate: (d: Date) => d },
+  Timestamp: class {
+    static fromDate(d: Date) {
+      return d;
+    }
+  },
 }));
 
 describe('Regras do Módulo de Tarefas e Rodízio (E2.1)', () => {
@@ -105,5 +116,72 @@ describe('Regras do Módulo de Tarefas e Rodízio (E2.1)', () => {
     expect(formatTaskFrequency('monthly')).toBe('Mensal');
     expect(formatTaskFrequency('custom', 4)).toBe('A cada 4 dias');
     expect(formatTaskFrequency('custom', 1)).toBe('Diária');
+  });
+
+  test('Consulta de histórico mensal filtra ocorrências pelo mês preservando conclusões passadas', async () => {
+    jest.mocked(verifyMembership).mockResolvedValue(true);
+    jest.mocked(getDocs).mockResolvedValue({
+      docs: [
+        {
+          data: () => ({
+            id: 'occ-oct',
+            taskId: 'task-1',
+            houseId: 'house-1',
+            assigneeId: 'user-1',
+            dueDate: new Date(2026, 9, 15, 12, 0),
+            status: 'completed',
+            completedAt: new Date(2026, 9, 15, 14, 0),
+            completedBy: 'user-1',
+            createdAt: new Date(2026, 9, 10, 10, 0),
+          }),
+        },
+        {
+          data: () => ({
+            id: 'occ-sept',
+            taskId: 'task-1',
+            houseId: 'house-1',
+            assigneeId: 'user-2',
+            dueDate: new Date(2026, 8, 20, 12, 0),
+            status: 'completed',
+            completedAt: new Date(2026, 8, 20, 16, 0),
+            completedBy: 'user-2',
+            createdAt: new Date(2026, 8, 13, 10, 0),
+          }),
+        },
+      ],
+    } as never);
+
+    const octList = await getHouseOccurrencesByMonth('house-1', 'user-1', '2026-10');
+    expect(octList).toHaveLength(1);
+    expect(octList[0].id).toBe('occ-oct');
+    expect(octList[0].completedBy).toBe('user-1');
+
+    const septList = await getHouseOccurrencesByMonth('house-1', 'user-1', '2026-09');
+    expect(septList).toHaveLength(1);
+    expect(septList[0].id).toBe('occ-sept');
+    expect(septList[0].assigneeId).toBe('user-2');
+  });
+
+  test('Consulta detalhes de uma ocorrência específica validando vínculo com a casa', async () => {
+    jest.mocked(verifyMembership).mockResolvedValue(true);
+    jest.mocked(getDoc).mockResolvedValue({
+      exists: () => true,
+      data: () => ({
+        id: 'occ-detail',
+        taskId: 'task-1',
+        houseId: 'house-1',
+        assigneeId: 'user-1',
+        dueDate: new Date(2026, 9, 25, 12, 0),
+        status: 'pending',
+        completedAt: null,
+        completedBy: null,
+        createdAt: new Date(2026, 9, 18, 10, 0),
+      }),
+    } as never);
+
+    const detail = await getOccurrenceById('occ-detail', 'user-1');
+    expect(detail).not.toBeNull();
+    expect(detail?.id).toBe('occ-detail');
+    expect(detail?.assigneeId).toBe('user-1');
   });
 });

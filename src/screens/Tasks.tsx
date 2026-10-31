@@ -9,9 +9,14 @@ import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
 import * as taskService from '@/services/taskService';
 import * as notificationService from '@/services/notificationService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
-import { formatDate } from '@/utils/formatters';
+import {
+  formatCompetence,
+  formatDate,
+  formatDateTime,
+  getCurrentCompetence,
+} from '@/utils/formatters';
 
-type Tab = 'pending' | 'mine' | 'all';
+type Tab = 'pending' | 'mine' | 'history' | 'all';
 
 export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
   const { styles, colors } = useTheme();
@@ -19,8 +24,10 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
   const { house, members, refresh } = useSession();
 
   const [tab, setTab] = useState<Tab>('pending');
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [month, setMonth] = useState(getCurrentCompetence());
+  const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [occurrences, setOccurrences] = useState<TaskOccurrence[]>([]);
+  const [monthOccurrences, setMonthOccurrences] = useState<TaskOccurrence[]>([]);
   const [busy, setBusy] = useState(true);
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +41,8 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [togglingNotifications, setTogglingNotifications] = useState(false);
   const [revision, setRevision] = useState(0);
+
+  const tasks = allTasks.filter((t) => t.active);
 
   // Form state
   const [title, setTitle] = useState('');
@@ -56,15 +65,17 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     setError(null);
 
     Promise.all([
-      taskService.getHouseTasks(house.id, user!.uid),
+      taskService.getHouseTasks(house.id, user!.uid, { includeInactive: true }),
       taskService.getCurrentOccurrences(house.id, user!.uid),
+      taskService.getHouseOccurrencesByMonth(house.id, user!.uid, month),
       taskService.checkOverdueOccurrences(house.id),
       notificationService.getNotificationPreference(user!.uid),
     ])
-      .then(async ([tList, occList, , pref]) => {
+      .then(async ([tList, occList, mOccList, , pref]) => {
         if (!live) return;
-        setTasks(tList);
+        setAllTasks(tList);
         setOccurrences(occList);
+        setMonthOccurrences(mOccList);
         setNotificationsEnabled(pref);
         if (pref) {
           const permResult = await notificationService.requestAndRegisterPushNotifications(
@@ -78,7 +89,7 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
         }
         await notificationService.syncTaskReminders({
           userId: user!.uid,
-          tasks: tList,
+          tasks: tList.filter((t) => t.active),
           occurrences: occList,
         });
       })
@@ -92,9 +103,15 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     return () => {
       live = false;
     };
-  }, [house.id, user, revision]);
+  }, [house.id, user, month, revision]);
 
   useFocusEffect(loadData);
+
+  function shiftMonth(delta: number) {
+    const [y, m] = month.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
 
   async function handleToggleNotifications() {
     if (togglingNotifications || !user) return;
@@ -122,15 +139,20 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     }
   }
 
-  function getMemberName(userId: string) {
+  function getMemberName(userId: string | null | undefined) {
+    if (!userId) return 'Morador';
     if (userId === user?.uid) return 'Você';
     const found = members.find((m) => m.userId === userId);
     return found?.displayName || 'Morador';
   }
 
   function getTaskTitle(taskId: string) {
-    const t = tasks.find((item) => item.id === taskId);
+    const t = allTasks.find((item) => item.id === taskId);
     return t ? t.title : 'Tarefa';
+  }
+
+  function getTaskById(taskId: string): Task | undefined {
+    return allTasks.find((item) => item.id === taskId);
   }
 
   function getNextPerson(task: Task | undefined) {
@@ -138,6 +160,18 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     const nextIdx = (task.currentRotationIndex + 1) % task.rotationOrder.length;
     const nextId = task.rotationOrder[nextIdx];
     return getMemberName(nextId);
+  }
+
+  function getStatusLabel(status: TaskOccurrence['status']) {
+    if (status === 'completed') return 'Concluída';
+    if (status === 'overdue') return 'Atrasada';
+    return 'Pendente';
+  }
+
+  function getStatusColor(status: TaskOccurrence['status']) {
+    if (status === 'completed') return colors.success;
+    if (status === 'overdue') return colors.danger;
+    return colors.primary;
   }
 
   async function handleComplete(occurrenceId: string) {
@@ -164,6 +198,19 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     } else {
       setSelectedMembers((prev) => [...prev, memberId]);
     }
+  }
+
+  function moveMemberInRotation(memberId: string, direction: -1 | 1) {
+    setSelectedMembers((prev) => {
+      const idx = prev.indexOf(memberId);
+      if (idx === -1) return prev;
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, item);
+      return copy;
+    });
   }
 
   function resetForm() {
@@ -261,12 +308,20 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     }
   }
 
-  const displayedOccurrences = occurrences.filter((occ) => {
-    if (tab === 'mine') {
-      return occ.assigneeId === user?.uid;
-    }
-    return true;
-  });
+  const displayedOccurrences =
+    tab === 'history'
+      ? monthOccurrences
+      : occurrences.filter((occ) => {
+          if (tab === 'mine') {
+            return occ.assigneeId === user?.uid;
+          }
+          return true;
+        });
+
+  const selectedOccurrence =
+    occurrences.find((o) => o.id === selectedOccurrenceId) ||
+    monthOccurrences.find((o) => o.id === selectedOccurrenceId) ||
+    null;
 
   return (
     <Page
@@ -276,17 +331,19 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
       onRefresh={async () => {
         setError(null);
         try {
-          const [, tList, occList] = await Promise.all([
+          const [, tList, occList, mOccList] = await Promise.all([
             refresh(),
-            taskService.getHouseTasks(house.id, user!.uid),
+            taskService.getHouseTasks(house.id, user!.uid, { includeInactive: true }),
             taskService.getCurrentOccurrences(house.id, user!.uid),
+            taskService.getHouseOccurrencesByMonth(house.id, user!.uid, month),
             taskService.checkOverdueOccurrences(house.id),
           ]);
-          setTasks(tList);
+          setAllTasks(tList);
           setOccurrences(occList);
+          setMonthOccurrences(mOccList);
           await notificationService.syncTaskReminders({
             userId: user!.uid,
-            tasks: tList,
+            tasks: tList.filter((t) => t.active),
             occurrences: occList,
           });
         } catch (e) {
@@ -306,7 +363,7 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
           <Text
             style={[
               styles.heading,
-              { fontSize: 13 },
+              { fontSize: 12 },
               tab === 'pending' && { color: colors.primary },
             ]}
           >
@@ -322,9 +379,27 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
           ]}
         >
           <Text
-            style={[styles.heading, { fontSize: 13 }, tab === 'mine' && { color: colors.primary }]}
+            style={[styles.heading, { fontSize: 12 }, tab === 'mine' && { color: colors.primary }]}
           >
             Minhas
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => setTab('history')}
+          style={[
+            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
+            tab === 'history' && { backgroundColor: colors.surface },
+          ]}
+        >
+          <Text
+            style={[
+              styles.heading,
+              { fontSize: 12 },
+              tab === 'history' && { color: colors.primary },
+            ]}
+          >
+            Histórico
           </Text>
         </Pressable>
 
@@ -336,7 +411,7 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
           ]}
         >
           <Text
-            style={[styles.heading, { fontSize: 13 }, tab === 'all' && { color: colors.primary }]}
+            style={[styles.heading, { fontSize: 12 }, tab === 'all' && { color: colors.primary }]}
           >
             Cadastradas
           </Text>
@@ -428,13 +503,15 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
           )}
 
           <Text style={styles.label}>Ordem do rodízio (participantes)</Text>
-          <Text style={styles.sub}>A escala alternará automaticamente entre os selecionados:</Text>
+          <Text style={styles.sub}>
+            Selecione quem participa e ajuste a ordem da fila com as setas ↑ ↓:
+          </Text>
           {members.map((m) => {
-            const isSelected = selectedMembers.includes(m.userId);
+            const orderIdx = selectedMembers.indexOf(m.userId);
+            const isSelected = orderIdx !== -1;
             return (
-              <Pressable
+              <View
                 key={m.userId}
-                onPress={() => toggleMemberSelection(m.userId)}
                 style={[
                   styles.card,
                   {
@@ -446,11 +523,58 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
                   isSelected && { borderColor: colors.primary, backgroundColor: colors.soft },
                 ]}
               >
-                <Text style={[styles.heading, { flex: 1 }]} numberOfLines={1}>
-                  {m.displayName}
-                  {m.userId === user?.uid ? ' (você)' : ''}
-                </Text>
-                <View
+                <Pressable
+                  onPress={() => toggleMemberSelection(m.userId)}
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                >
+                  <Text style={[styles.heading, { flex: 1 }]} numberOfLines={1}>
+                    {isSelected ? `${orderIdx + 1}º · ` : ''}
+                    {m.displayName}
+                    {m.userId === user?.uid ? ' (você)' : ''}
+                  </Text>
+                </Pressable>
+
+                {isSelected && selectedMembers.length > 1 && (
+                  <View style={{ flexDirection: 'row', gap: 4 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Subir ${m.displayName} na ordem`}
+                      disabled={orderIdx === 0}
+                      onPress={() => moveMemberInRotation(m.userId, -1)}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 6,
+                        borderRadius: 6,
+                        backgroundColor: colors.surface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        opacity: orderIdx === 0 ? 0.4 : 1,
+                      }}
+                    >
+                      <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↑</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Descer ${m.displayName} na ordem`}
+                      disabled={orderIdx === selectedMembers.length - 1}
+                      onPress={() => moveMemberInRotation(m.userId, 1)}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 6,
+                        borderRadius: 6,
+                        backgroundColor: colors.surface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        opacity: orderIdx === selectedMembers.length - 1 ? 0.4 : 1,
+                      }}
+                    >
+                      <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↓</Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                <Pressable
+                  onPress={() => toggleMemberSelection(m.userId)}
                   style={{
                     backgroundColor: isSelected ? colors.primary : colors.surface,
                     paddingHorizontal: 10,
@@ -469,8 +593,8 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
                   >
                     {isSelected ? '✓ Incluso' : '+ Adicionar'}
                   </Text>
-                </View>
-              </Pressable>
+                </Pressable>
+              </View>
             );
           })}
 
@@ -493,6 +617,87 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
               resetForm();
             }}
           />
+        </View>
+      )}
+
+      {/* Detalhes da Ocorrência Selecionada */}
+      {selectedOccurrence && tab !== 'all' && (
+        <View style={[styles.card, { borderColor: colors.primary, borderWidth: 2 }]}>
+          <View style={styles.row}>
+            <Text style={[styles.heading, { flex: 1 }]}>
+              Detalhes: {getTaskTitle(selectedOccurrence.taskId)}
+            </Text>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '700',
+                color: getStatusColor(selectedOccurrence.status),
+              }}
+            >
+              {getStatusLabel(selectedOccurrence.status)}
+            </Text>
+          </View>
+
+          {(() => {
+            const detailTask = getTaskById(selectedOccurrence.taskId);
+            return (
+              <>
+                {detailTask && !detailTask.active && (
+                  <Text style={[styles.sub, { fontStyle: 'italic' }]}>
+                    (Tarefa desativada — registro histórico preservado)
+                  </Text>
+                )}
+                {!!detailTask?.description && (
+                  <Text style={styles.sub}>Instruções: {detailTask.description}</Text>
+                )}
+                <Text style={styles.sub}>
+                  Responsável: {getMemberName(selectedOccurrence.assigneeId)}
+                </Text>
+                <Text style={styles.sub}>
+                  Prazo limite: {formatDate(selectedOccurrence.dueDate)}
+                </Text>
+                <Text style={styles.sub}>
+                  Gerada em: {formatDateTime(selectedOccurrence.createdAt)}
+                </Text>
+                {selectedOccurrence.status === 'completed' && selectedOccurrence.completedAt && (
+                  <Text style={[styles.sub, { color: colors.success, fontWeight: '600' }]}>
+                    Concluída em {formatDateTime(selectedOccurrence.completedAt)} por{' '}
+                    {getMemberName(selectedOccurrence.completedBy || selectedOccurrence.assigneeId)}
+                  </Text>
+                )}
+                {detailTask && (
+                  <>
+                    <Text style={styles.sub}>
+                      Periodicidade:{' '}
+                      {taskService.formatTaskFrequency(
+                        detailTask.frequency,
+                        detailTask.customIntervalDays,
+                      )}
+                    </Text>
+                    <Text style={styles.sub}>
+                      Fila do rodízio:{' '}
+                      {detailTask.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
+                    </Text>
+                    {detailTask.active && (
+                      <Text style={styles.sub}>
+                        Próximo responsável: {getNextPerson(detailTask)}
+                      </Text>
+                    )}
+                  </>
+                )}
+              </>
+            );
+          })()}
+
+          {selectedOccurrence.status !== 'completed' &&
+            selectedOccurrence.assigneeId === user?.uid && (
+              <Button
+                title={actionBusy ? 'Atualizando...' : '✓ Marcar ocorrência como concluída'}
+                disabled={actionBusy}
+                onPress={() => void handleComplete(selectedOccurrence.id)}
+              />
+            )}
+          <Button title="Fechar detalhes" secondary onPress={() => setSelectedOccurrenceId(null)} />
         </View>
       )}
 
@@ -579,22 +784,52 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
         </>
       ) : (
         <>
+          {tab === 'history' && (
+            <>
+              <View style={[styles.card, styles.row]}>
+                <Button title="‹" secondary onPress={() => shiftMonth(-1)} />
+                <Text accessibilityLabel="Mês consultado" style={styles.heading}>
+                  {formatCompetence(month)}
+                </Text>
+                <Button title="›" secondary onPress={() => shiftMonth(1)} />
+              </View>
+              <View style={[styles.card, styles.row]}>
+                <Text style={[styles.sub, { color: colors.success, fontWeight: '700' }]}>
+                  Concluídas: {monthOccurrences.filter((o) => o.status === 'completed').length}
+                </Text>
+                <Text style={[styles.sub, { color: colors.primary, fontWeight: '700' }]}>
+                  Pendentes: {monthOccurrences.filter((o) => o.status === 'pending').length}
+                </Text>
+                <Text style={[styles.sub, { color: colors.danger, fontWeight: '700' }]}>
+                  Atrasadas: {monthOccurrences.filter((o) => o.status === 'overdue').length}
+                </Text>
+              </View>
+            </>
+          )}
+
           <Text style={styles.heading}>
-            {tab === 'mine' ? 'Suas tarefas pendentes' : 'Escala atual da casa'}
+            {tab === 'mine'
+              ? 'Suas tarefas pendentes'
+              : tab === 'history'
+                ? `Ocorrências de ${formatCompetence(month)}`
+                : 'Escala atual da casa'}
           </Text>
           {displayedOccurrences.length === 0 ? (
             <View style={styles.card}>
               <Text style={styles.sub}>
                 {tab === 'mine'
                   ? 'Você não tem tarefas pendentes. Parabéns!'
-                  : 'Nenhuma ocorrência pendente no momento.'}
+                  : tab === 'history'
+                    ? 'Nenhuma ocorrência registrada neste mês.'
+                    : 'Nenhuma ocorrência pendente no momento.'}
               </Text>
             </View>
           ) : (
             displayedOccurrences.map((occ) => {
-              const taskObj = tasks.find((t) => t.id === occ.taskId);
+              const taskObj = getTaskById(occ.taskId);
               const isMine = occ.assigneeId === user?.uid;
               const isOverdue = occ.status === 'overdue';
+              const isCompleted = occ.status === 'completed';
               const isHighlighted = selectedOccurrenceId === occ.id;
 
               return (
@@ -608,70 +843,49 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
                   ]}
                 >
                   <View style={styles.row}>
-                    <Text style={styles.heading}>{getTaskTitle(occ.taskId)}</Text>
+                    <Text style={[styles.heading, { flex: 1 }]}>{getTaskTitle(occ.taskId)}</Text>
                     <Text
                       style={{
                         fontSize: 12,
                         fontWeight: '700',
-                        color: isOverdue ? colors.danger : colors.primary,
+                        color: getStatusColor(occ.status),
                       }}
                     >
-                      {isOverdue ? 'Atrasada' : 'No prazo'}
+                      {getStatusLabel(occ.status)}
                     </Text>
                   </View>
 
                   <Text style={styles.sub}>Prazo limite: {formatDate(occ.dueDate)}</Text>
                   <Text style={styles.sub}>
-                    Responsável da vez:{' '}
+                    Responsável:{' '}
                     <Text style={{ fontWeight: '600', color: colors.ink }}>
                       {getMemberName(occ.assigneeId)}
                     </Text>
                   </Text>
-                  {taskObj && (
+                  {isCompleted && occ.completedAt && (
+                    <Text style={[styles.sub, { color: colors.success }]}>
+                      Concluída em {formatDateTime(occ.completedAt)} por{' '}
+                      {getMemberName(occ.completedBy || occ.assigneeId)}
+                    </Text>
+                  )}
+                  {!isCompleted && taskObj && taskObj.active && (
                     <Text style={styles.sub}>Próximo após conclusão: {getNextPerson(taskObj)}</Text>
                   )}
+                  <Text style={[styles.sub, { fontSize: 12, color: colors.primary }]}>
+                    {isHighlighted ? '▲ Ocultar detalhes' : '▼ Toque para ver detalhes'}
+                  </Text>
 
-                  {isHighlighted && taskObj && (
-                    <View
-                      style={{
-                        marginTop: 6,
-                        paddingTop: 8,
-                        borderTopWidth: 1,
-                        borderTopColor: colors.border,
-                        gap: 4,
-                      }}
-                    >
-                      <Text style={[styles.sub, { fontWeight: '700', color: colors.ink }]}>
-                        Detalhes da ocorrência
-                      </Text>
-                      {!!taskObj.description && (
-                        <Text style={styles.sub}>Instruções: {taskObj.description}</Text>
-                      )}
-                      <Text style={styles.sub}>
-                        Frequência:{' '}
-                        {taskService.formatTaskFrequency(
-                          taskObj.frequency,
-                          taskObj.customIntervalDays,
-                        )}
-                      </Text>
-                      <Text style={styles.sub}>
-                        Fila do rodízio:{' '}
-                        {taskObj.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
-                      </Text>
-                    </View>
-                  )}
-
-                  {isMine ? (
+                  {!isCompleted && isMine ? (
                     <Button
                       title={actionBusy ? 'Atualizando...' : '✓ Marcar como concluída'}
                       disabled={actionBusy}
                       onPress={() => void handleComplete(occ.id)}
                     />
-                  ) : (
+                  ) : !isCompleted ? (
                     <Text style={[styles.sub, { fontStyle: 'italic', marginTop: 4 }]}>
                       Aguardando conclusão de {getMemberName(occ.assigneeId)}.
                     </Text>
-                  )}
+                  ) : null}
                 </Pressable>
               );
             })

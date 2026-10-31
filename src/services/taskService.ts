@@ -255,7 +255,11 @@ export const getTask = async (taskId: string, requestingUserId: string): Promise
 // ============================
 // 3. Listar tarefas da casa
 // ============================
-export const getHouseTasks = async (houseId: string, requestingUserId: string): Promise<Task[]> => {
+export const getHouseTasks = async (
+  houseId: string,
+  requestingUserId: string,
+  options?: { includeInactive?: boolean },
+): Promise<Task[]> => {
   const belongs = await verifyMembership(requestingUserId, houseId);
   if (!belongs) {
     throw new Error('Você não tem permissão para acessar esta tarefa');
@@ -266,7 +270,7 @@ export const getHouseTasks = async (houseId: string, requestingUserId: string): 
   const snapshot = await getDocs(tasksQuery);
   return snapshot.docs
     .map((d) => docToTask(d.data()))
-    .filter((t) => t.active)
+    .filter((t) => (options?.includeInactive ? true : t.active))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 };
 
@@ -463,6 +467,61 @@ export const getMyOccurrences = async (
     .map((d) => docToOccurrence(d.data()))
     .filter((occ) => occ.status === 'pending' || occ.status === 'overdue')
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+};
+
+// ============================
+// 8b. Consultar ocorrências da casa por mês (atuais e históricas)
+// ============================
+export const getHouseOccurrencesByMonth = async (
+  houseId: string,
+  requestingUserId: string,
+  month: string,
+): Promise<TaskOccurrence[]> => {
+  const belongs = await verifyMembership(requestingUserId, houseId);
+  if (!belongs) {
+    throw new Error('Você não tem permissão para acessar esta tarefa');
+  }
+
+  const occQuery = query(collection(db, OCCURRENCES_COLLECTION), where('houseId', '==', houseId));
+  const snapshot = await getDocs(occQuery);
+  let occurrences = snapshot.docs.map((d) => docToOccurrence(d.data()));
+
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    const [yearStr, monthStr] = month.split('-');
+    const year = parseInt(yearStr, 10);
+    const monthNum = parseInt(monthStr, 10);
+    occurrences = occurrences.filter((occ) => {
+      const dueMatch =
+        occ.dueDate.getFullYear() === year && occ.dueDate.getMonth() + 1 === monthNum;
+      const completedMatch =
+        !!occ.completedAt &&
+        occ.completedAt.getFullYear() === year &&
+        occ.completedAt.getMonth() + 1 === monthNum;
+      return dueMatch || completedMatch;
+    });
+  }
+
+  return occurrences.sort((a, b) => b.dueDate.getTime() - a.dueDate.getTime());
+};
+
+// ============================
+// 8c. Consultar detalhes de uma ocorrência específica
+// ============================
+export const getOccurrenceById = async (
+  occurrenceId: string,
+  requestingUserId: string,
+): Promise<TaskOccurrence | null> => {
+  const occRef = doc(db, OCCURRENCES_COLLECTION, occurrenceId);
+  const occSnap = await getDoc(occRef);
+  if (!occSnap.exists()) return null;
+
+  const data = occSnap.data();
+  const belongs = await verifyMembership(requestingUserId, data.houseId as string);
+  if (!belongs) {
+    throw new Error('Você não tem permissão para acessar esta ocorrência');
+  }
+
+  return docToOccurrence(data);
 };
 
 // ============================
