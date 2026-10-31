@@ -23,7 +23,7 @@ export type MainRoutes = {
   Detail: { expenseId: string };
   Form: { expenseId?: string; initialTitle?: string } | undefined;
   House: undefined;
-  Tasks: undefined;
+  Tasks: { highlightOccurrenceId?: string } | undefined;
   Shopping: undefined;
 };
 type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;

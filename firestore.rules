@@ -183,6 +183,9 @@ service cloud.firestore {
     allow update: if signed() && member(resource.data.houseId);
     allow delete: if signed() && member(resource.data.houseId);
   }
+  match /device_tokens/{id} {
+    allow read, write: if signed() && id.matches('^' + request.auth.uid + '_.*');
+  }
   match /{document=**} { allow read, write: if false; }
  }
 }

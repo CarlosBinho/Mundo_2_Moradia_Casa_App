@@ -14,6 +14,7 @@ import { doc, getDoc, setDoc, serverTimestamp, Timestamp } from 'firebase/firest
 import { auth, db, firebaseDiagnostics } from '@/config/firebase';
 import { User, UserProfile } from '@/types/user';
 import { api, requireUser } from './api';
+import { unlinkDeviceOnLogout } from './notificationService';
 let registration: Promise<User> | null = null;
 function message(error: unknown, stage: string) {
   const e = error as { code?: string; message?: string };
@@ -88,6 +89,10 @@ export async function signIn(email: string, password: string): Promise<User> {
   }
 }
 export async function signOut() {
+  const uid = auth.currentUser?.uid;
+  if (uid) {
+    await unlinkDeviceOnLogout(uid).catch(() => {});
+  }
   await logout(auth);
 }
 export async function resetPassword(email: string) {
@@ -148,6 +153,7 @@ export async function deleteAccount(uid: string, password?: string) {
       await reauthenticateWithCredential(currentUser, credential);
     }
     const previous = await getCurrentUser().catch(() => null);
+    await unlinkDeviceOnLogout(uid).catch(() => {});
     stage = 'firestore/users:anonymize';
     await api('saveProfile', { displayName: 'Conta excluída', phone: null }).catch(() => {});
     stage = 'auth/deleteUser';

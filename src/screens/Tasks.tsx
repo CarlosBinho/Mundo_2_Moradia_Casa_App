@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -7,12 +7,13 @@ import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
 import * as taskService from '@/services/taskService';
+import * as notificationService from '@/services/notificationService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
 import { formatDate } from '@/utils/formatters';
 
 type Tab = 'pending' | 'mine' | 'all';
 
-export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
+export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members, refresh } = useSession();
@@ -26,6 +27,12 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [creating, setCreating] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
+  const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(
+    route.params?.highlightOccurrenceId || null,
+  );
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+  const [togglingNotifications, setTogglingNotifications] = useState(false);
   const [revision, setRevision] = useState(0);
 
   // Form state
@@ -34,6 +41,13 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [frequency, setFrequency] = useState<TaskFrequency>('weekly');
   const [customDays, setCustomDays] = useState('3');
   const [selectedMembers, setSelectedMembers] = useState<string[]>(members.map((m) => m.userId));
+
+  useEffect(() => {
+    if (route.params?.highlightOccurrenceId) {
+      setSelectedOccurrenceId(route.params.highlightOccurrenceId);
+      setTab('pending');
+    }
+  }, [route.params?.highlightOccurrenceId]);
 
   const loadData = useCallback(() => {
     void revision;
@@ -45,11 +59,28 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       taskService.getHouseTasks(house.id, user!.uid),
       taskService.getCurrentOccurrences(house.id, user!.uid),
       taskService.checkOverdueOccurrences(house.id),
+      notificationService.getNotificationPreference(user!.uid),
     ])
-      .then(([tList, occList]) => {
+      .then(async ([tList, occList, , pref]) => {
         if (!live) return;
         setTasks(tList);
         setOccurrences(occList);
+        setNotificationsEnabled(pref);
+        if (pref) {
+          const permResult = await notificationService.requestAndRegisterPushNotifications(
+            user!.uid,
+          );
+          if (live) {
+            setPermissionDenied(permResult.reason === 'permission_denied');
+          }
+        } else {
+          setPermissionDenied(false);
+        }
+        await notificationService.syncTaskReminders({
+          userId: user!.uid,
+          tasks: tList,
+          occurrences: occList,
+        });
       })
       .catch((e) => {
         if (live) setError((e as Error).message);
@@ -64,6 +95,32 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   }, [house.id, user, revision]);
 
   useFocusEffect(loadData);
+
+  async function handleToggleNotifications() {
+    if (togglingNotifications || !user) return;
+    setTogglingNotifications(true);
+    setError(null);
+    const nextValue = !notificationsEnabled;
+    try {
+      await notificationService.setNotificationPreference(user.uid, nextValue);
+      setNotificationsEnabled(nextValue);
+      if (nextValue) {
+        const perm = await notificationService.requestAndRegisterPushNotifications(user.uid);
+        setPermissionDenied(perm.reason === 'permission_denied');
+      } else {
+        setPermissionDenied(false);
+      }
+      await notificationService.syncTaskReminders({
+        userId: user.uid,
+        tasks,
+        occurrences,
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setTogglingNotifications(false);
+    }
+  }
 
   function getMemberName(userId: string) {
     if (userId === user?.uid) return 'Você';
@@ -227,6 +284,11 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           ]);
           setTasks(tList);
           setOccurrences(occList);
+          await notificationService.syncTaskReminders({
+            userId: user!.uid,
+            tasks: tList,
+            occurrences: occList,
+          });
         } catch (e) {
           setError((e as Error).message);
         }
@@ -279,6 +341,33 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
             Cadastradas
           </Text>
         </Pressable>
+      </View>
+
+      {/* Preferência de Lembretes e Notificações */}
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heading}>Lembretes de tarefas</Text>
+            <Text style={styles.sub}>
+              {notificationsEnabled
+                ? 'Você receberá lembretes das tarefas atribuídas a você.'
+                : 'Os lembretes automáticos estão desativados para sua conta.'}
+            </Text>
+          </View>
+          <Button
+            title={notificationsEnabled ? '🔔 Ativados' : '🔕 Desativados'}
+            secondary={!notificationsEnabled}
+            disabled={togglingNotifications}
+            onPress={() => void handleToggleNotifications()}
+          />
+        </View>
+        {permissionDenied && (
+          <Text style={[styles.sub, { color: colors.warning }]}>
+            A permissão de notificações do sistema está desativada neste aparelho. O aplicativo
+            continua funcionando normalmente; ative nas configurações do sistema se quiser receber
+            alertas.
+          </Text>
+        )}
       </View>
 
       <ErrorText message={error} />
@@ -506,13 +595,16 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
               const taskObj = tasks.find((t) => t.id === occ.taskId);
               const isMine = occ.assigneeId === user?.uid;
               const isOverdue = occ.status === 'overdue';
+              const isHighlighted = selectedOccurrenceId === occ.id;
 
               return (
-                <View
+                <Pressable
                   key={occ.id}
+                  onPress={() => setSelectedOccurrenceId(isHighlighted ? null : occ.id)}
                   style={[
                     styles.card,
                     isOverdue && { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+                    isHighlighted && { borderColor: colors.primary, borderWidth: 2 },
                   ]}
                 >
                   <View style={styles.row}>
@@ -539,18 +631,48 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                     <Text style={styles.sub}>Próximo após conclusão: {getNextPerson(taskObj)}</Text>
                   )}
 
+                  {isHighlighted && taskObj && (
+                    <View
+                      style={{
+                        marginTop: 6,
+                        paddingTop: 8,
+                        borderTopWidth: 1,
+                        borderTopColor: colors.border,
+                        gap: 4,
+                      }}
+                    >
+                      <Text style={[styles.sub, { fontWeight: '700', color: colors.ink }]}>
+                        Detalhes da ocorrência
+                      </Text>
+                      {!!taskObj.description && (
+                        <Text style={styles.sub}>Instruções: {taskObj.description}</Text>
+                      )}
+                      <Text style={styles.sub}>
+                        Frequência:{' '}
+                        {taskService.formatTaskFrequency(
+                          taskObj.frequency,
+                          taskObj.customIntervalDays,
+                        )}
+                      </Text>
+                      <Text style={styles.sub}>
+                        Fila do rodízio:{' '}
+                        {taskObj.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
+                      </Text>
+                    </View>
+                  )}
+
                   {isMine ? (
                     <Button
                       title={actionBusy ? 'Atualizando...' : '✓ Marcar como concluída'}
                       disabled={actionBusy}
-                      onPress={() => handleComplete(occ.id)}
+                      onPress={() => void handleComplete(occ.id)}
                     />
                   ) : (
                     <Text style={[styles.sub, { fontStyle: 'italic', marginTop: 4 }]}>
                       Aguardando conclusão de {getMemberName(occ.assigneeId)}.
                     </Text>
                   )}
-                </View>
+                </Pressable>
               );
             })
           )}
