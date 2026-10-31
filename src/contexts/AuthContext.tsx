@@ -11,6 +11,7 @@ interface AuthContextData {
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updateProfile: (data: Partial<UserProfile>) => Promise<void>;
+  deleteAccount: (password?: string) => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextData>({} as AuthContextData);
@@ -88,9 +89,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const deleteAccount = async (password?: string) => {
+    try {
+      setError(null);
+      if (user) {
+        await authService.deleteAccount(user.uid, password);
+        setUser(null);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erro inesperado');
+      throw err;
+    }
+  };
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, error, signUp, signIn, signOut, resetPassword, updateProfile }}
+      value={{
+        user,
+        loading,
+        error,
+        signUp,
+        signIn,
+        signOut,
+        resetPassword,
+        updateProfile,
+        deleteAccount,
+      }}
     >
       {children}
     </AuthContext.Provider>

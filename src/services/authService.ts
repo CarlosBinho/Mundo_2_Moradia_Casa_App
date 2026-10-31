@@ -4,6 +4,9 @@ import {
   signOut as logout,
   sendPasswordResetEmail,
   updateProfile as authProfile,
+  deleteUser as removeUser,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
   onAuthStateChanged as observe,
   User as FirebaseUser,
 } from 'firebase/auth';
@@ -19,6 +22,8 @@ function message(error: unknown, stage: string) {
     'auth/invalid-email': 'E-mail inválido.',
     'auth/weak-password': 'Use uma senha com pelo menos 6 caracteres.',
     'auth/invalid-credential': 'E-mail ou senha incorretos.',
+    'auth/wrong-password': 'Senha incorreta.',
+    'auth/requires-recent-login': 'Por segurança, confirme sua senha para excluir a conta.',
     'auth/too-many-requests': 'Muitas tentativas. Tente novamente mais tarde.',
     'auth/network-request-failed': 'Sem conexão. Tente novamente.',
     'auth/operation-not-allowed': 'Ative E-mail/senha no Firebase Authentication.',
@@ -128,4 +133,34 @@ export async function updateProfile(uid: string, data: Partial<UserProfile>) {
   });
   if (data.displayName && auth.currentUser)
     await authProfile(auth.currentUser, { displayName: data.displayName });
+}
+export async function deleteAccount(uid: string, password?: string) {
+  requireUser(uid);
+  const currentUser = auth.currentUser!;
+  let stage = 'auth/reauthenticate';
+  try {
+    if (password !== undefined) {
+      if (!password) throw new Error('Informe sua senha para confirmar a exclusão.');
+      if (!currentUser.email) throw new Error('E-mail da conta não encontrado.');
+      const credential = EmailAuthProvider.credential(currentUser.email, password);
+      await reauthenticateWithCredential(currentUser, credential);
+    }
+    const previous = await getCurrentUser().catch(() => null);
+    stage = 'firestore/users:anonymize';
+    await api('saveProfile', { displayName: 'Conta excluída', phone: null }).catch(() => {});
+    stage = 'auth/deleteUser';
+    try {
+      await removeUser(currentUser);
+    } catch (err) {
+      if (previous) {
+        await api('saveProfile', {
+          displayName: previous.displayName,
+          phone: previous.phone,
+        }).catch(() => {});
+      }
+      throw err;
+    }
+  } catch (e) {
+    throw message(e, stage);
+  }
 }

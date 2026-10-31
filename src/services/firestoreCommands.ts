@@ -113,7 +113,8 @@ export async function firestoreCommand(
     return Promise.all(
       rows.map(async (row) => {
         const m = row.data();
-        const p = await read('users', m.userId);
+        const snap = await getDoc(ref('users', m.userId));
+        const p = snap.exists() ? snap.data() : {};
         return { ...m, displayName: p.displayName || 'Morador', phone: p.phone || null };
       }),
     );

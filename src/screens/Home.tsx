@@ -160,11 +160,15 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
 export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'House'>) {
   const { styles, colors } = useTheme();
   const { house, members } = useSession();
-  const { user, signOut, updateProfile } = useAuth();
+  const { user, signOut, updateProfile, deleteAccount } = useAuth();
   const [phone, setPhone] = useState(user?.phone || '');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [password, setPassword] = useState('');
 
   async function save() {
     if (busy) return;
@@ -177,6 +181,23 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteAccount(needsPassword ? password : undefined);
+    } catch (e) {
+      const err = e as { code?: string; message?: string };
+      if (err.code === 'auth/requires-recent-login') {
+        setNeedsPassword(true);
+      }
+      setError(err.message || 'Não foi possível excluir a conta.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -268,9 +289,53 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       <Button
         title="Sair da conta"
         secondary
-        danger
         onPress={() => void signOut().catch((e) => setError(e.message))}
       />
+
+      {!confirmDelete ? (
+        <Button
+          title="Excluir minha conta"
+          danger
+          onPress={() => {
+            setError(null);
+            setConfirmDelete(true);
+          }}
+        />
+      ) : (
+        <View style={[styles.card, { borderColor: colors.danger }]}>
+          <Text style={styles.heading}>Excluir sua conta?</Text>
+          <Text style={styles.sub}>
+            Esta ação é permanente e não poderá ser desfeita. Seu acesso ao aplicativo e seu contato
+            serão removidos.
+          </Text>
+          {needsPassword && (
+            <Field
+              label="Confirme sua senha"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+            />
+          )}
+          <Button
+            title={deleting ? 'Excluindo conta...' : 'Sim, excluir minha conta'}
+            danger
+            disabled={deleting}
+            onPress={() => void handleDeleteAccount()}
+          />
+          <Button
+            title="Cancelar"
+            secondary
+            disabled={deleting}
+            onPress={() => {
+              setConfirmDelete(false);
+              setNeedsPassword(false);
+              setPassword('');
+              setError(null);
+            }}
+          />
+        </View>
+      )}
     </Page>
   );
 }
