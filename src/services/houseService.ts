@@ -47,3 +47,14 @@ export async function leaveHouse(houseId: string, uid: string): Promise<void> {
   requireUser(uid);
   await api('leaveHouse', { houseId });
 }
+export async function voteDeleteHouse(
+  houseId: string,
+  uid: string,
+  approve = true,
+): Promise<{ deleted: boolean; deleteApprovals: string[] }> {
+  requireUser(uid);
+  return api<{ deleted: boolean; deleteApprovals: string[] }>('voteDeleteHouse', {
+    houseId,
+    approve,
+  });
+}

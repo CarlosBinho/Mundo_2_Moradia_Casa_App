@@ -8,7 +8,7 @@ import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, Busy, ErrorText, Field, Page, ThemeSelector, useTheme } from '@/ui/kit';
 import { getMemberBalance } from '@/services/expenseService';
-import { leaveHouse } from '@/services/houseService';
+import { leaveHouse, voteDeleteHouse } from '@/services/houseService';
 import { getCurrentOccurrences } from '@/services/taskService';
 import { getHouseShoppingItems } from '@/services/shoppingService';
 import { MemberBalance } from '@/types/expense';
@@ -168,6 +168,8 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [confirmDeleteHouse, setConfirmDeleteHouse] = useState(false);
+  const [votingDeleteHouse, setVotingDeleteHouse] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
@@ -199,6 +201,38 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       setLeaving(false);
     }
   }
+
+  async function handleVoteDeleteHouse(approve: boolean) {
+    if (votingDeleteHouse || !user) return;
+    setVotingDeleteHouse(true);
+    setError(null);
+    setNotice('');
+    try {
+      const res = await voteDeleteHouse(house.id, user.uid, approve);
+      setConfirmDeleteHouse(false);
+      await refresh();
+      if (!res.deleted) {
+        setNotice(
+          approve
+            ? 'Sua concordância foi registrada. A casa será excluída quando todos os moradores ativos concordarem.'
+            : 'Sua concordância para excluir a casa foi retirada.',
+        );
+      }
+    } catch (e) {
+      setError((e as Error).message || 'Não foi possível registrar sua decisão.');
+    } finally {
+      setVotingDeleteHouse(false);
+    }
+  }
+
+  const activeMembers = members.filter(
+    (m) => m.activeAccount !== false && m.displayName !== 'Conta excluída',
+  );
+  const approvals = (house.deleteApprovals || []).filter((uid) =>
+    activeMembers.some((m) => m.userId === uid),
+  );
+  const iApproved = !!user && approvals.includes(user.uid);
+  const remainingCount = activeMembers.filter((m) => !approvals.includes(m.userId)).length;
 
   async function handleDeleteAccount() {
     if (deleting) return;
@@ -333,6 +367,81 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
               setError(null);
             }}
           />
+        </View>
+      )}
+
+      {approvals.length === 0 && !confirmDeleteHouse ? (
+        <Button
+          title="Excluir casa"
+          secondary
+          onPress={() => {
+            setError(null);
+            setConfirmDeleteHouse(true);
+          }}
+        />
+      ) : (
+        <View style={[styles.card, { borderColor: colors.danger }]}>
+          <Text style={styles.heading}>
+            {approvals.length > 0
+              ? `Exclusão da casa (${approvals.length}/${activeMembers.length} concordaram)`
+              : `Excluir ${house.name}?`}
+          </Text>
+          <Text style={styles.sub}>
+            A exclusão é definitiva e só acontece quando todos os integrantes com contas ativas
+            concordam.
+          </Text>
+          {activeMembers.map((m) => {
+            const agreed = approvals.includes(m.userId);
+            return (
+              <View key={m.userId} style={styles.row}>
+                <Text style={styles.sub}>
+                  {m.displayName}
+                  {m.userId === user?.uid ? ' (você)' : ''}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '600',
+                    color: agreed ? colors.danger : colors.muted,
+                  }}
+                >
+                  {agreed ? '✓ Concordou' : 'Aguardando'}
+                </Text>
+              </View>
+            );
+          })}
+          {!iApproved || remainingCount === 0 ? (
+            <Button
+              title={
+                votingDeleteHouse
+                  ? 'Processando...'
+                  : remainingCount <= 1
+                    ? 'Concordar e excluir casa'
+                    : 'Concordar com a exclusão da casa'
+              }
+              danger
+              disabled={votingDeleteHouse}
+              onPress={() => void handleVoteDeleteHouse(true)}
+            />
+          ) : (
+            <Button
+              title={votingDeleteHouse ? 'Atualizando...' : 'Retirar minha concordância'}
+              secondary
+              disabled={votingDeleteHouse}
+              onPress={() => void handleVoteDeleteHouse(false)}
+            />
+          )}
+          {approvals.length === 0 && (
+            <Button
+              title="Cancelar"
+              secondary
+              disabled={votingDeleteHouse}
+              onPress={() => {
+                setConfirmDeleteHouse(false);
+                setError(null);
+              }}
+            />
+          )}
         </View>
       )}
 
