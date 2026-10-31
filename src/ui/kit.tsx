@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -20,20 +21,48 @@ export function Page({
   subtitle,
   children,
   back,
+  onRefresh,
+  refreshing,
 }: {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
   back?: () => void;
+  onRefresh?: () => Promise<void> | void;
+  refreshing?: boolean;
 }) {
-  const { styles } = useTheme();
+  const { styles, colors } = useTheme();
+  const [internalRefreshing, setInternalRefreshing] = useState(false);
+  const handleRefresh = useCallback(async () => {
+    if (!onRefresh) return;
+    setInternalRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setInternalRefreshing(false);
+    }
+  }, [onRefresh]);
   return (
     <SafeAreaView style={styles.page}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing ?? internalRefreshing}
+                onRefresh={() => void handleRefresh()}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+                progressBackgroundColor={colors.surface}
+              />
+            ) : undefined
+          }
+        >
           {back ? (
             <Pressable
               accessibilityRole="button"

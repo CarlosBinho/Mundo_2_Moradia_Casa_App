@@ -19,13 +19,33 @@ import { formatCurrency, formatDate } from '@/utils/formatters';
 export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
-  const { house, members } = useSession();
+  const { house, members, refresh } = useSession();
 
   const [balance, setBalance] = useState<MemberBalance | null>(null);
   const [taskOccurrences, setTaskOccurrences] = useState<TaskOccurrence[]>([]);
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+
+  const fetchHomeData = useCallback(async () => {
+    setError(null);
+    const [resBalance, resOccs, resItems] = await Promise.allSettled([
+      getMemberBalance(house.id, user!.uid, ''),
+      getCurrentOccurrences(house.id, user!.uid),
+      getHouseShoppingItems(house.id, user!.uid),
+    ]);
+    if (resBalance.status === 'fulfilled') {
+      setBalance(resBalance.value);
+    } else {
+      setError((resBalance.reason as Error)?.message || 'Erro ao carregar saldo');
+    }
+    if (resOccs.status === 'fulfilled') {
+      setTaskOccurrences(resOccs.value);
+    }
+    if (resItems.status === 'fulfilled') {
+      setShoppingItems(resItems.value);
+    }
+  }, [house.id, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -66,6 +86,9 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
     <Page
       title={`Oi, ${user?.displayName.split(' ')[0]}.`}
       subtitle="Tudo da sua casa, no seu ritmo."
+      onRefresh={async () => {
+        await Promise.all([refresh(), fetchHomeData()]);
+      }}
     >
       {/* Informações da Casa */}
       <View style={styles.card}>
@@ -313,7 +336,17 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   }
 
   return (
-    <Page title={house.name} back={() => navigation.goBack()}>
+    <Page
+      title={house.name}
+      back={() => navigation.goBack()}
+      onRefresh={async () => {
+        await refresh();
+        if (user) {
+          const b = await getMemberBalance(house.id, user.uid, '').catch(() => null);
+          if (b) setBalance(b);
+        }
+      }}
+    >
       <View style={styles.card}>
         <Text style={styles.sub}>CÓDIGO DE CONVITE DA CASA</Text>
         <Text style={styles.amount}>{house.inviteCode}</Text>

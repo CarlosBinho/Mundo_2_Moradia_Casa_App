@@ -15,7 +15,7 @@ type Tab = 'pending' | 'mine' | 'all';
 export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
-  const { house, members } = useSession();
+  const { house, members, refresh } = useSession();
 
   const [tab, setTab] = useState<Tab>('pending');
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -216,6 +216,21 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       title="Tarefas da casa"
       subtitle="Escalas rotativas para manter a casa no ritmo."
       back={() => navigation.goBack()}
+      onRefresh={async () => {
+        setError(null);
+        try {
+          const [, tList, occList] = await Promise.all([
+            refresh(),
+            taskService.getHouseTasks(house.id, user!.uid),
+            taskService.getCurrentOccurrences(house.id, user!.uid),
+            taskService.checkOverdueOccurrences(house.id),
+          ]);
+          setTasks(tList);
+          setOccurrences(occList);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      }}
     >
       {/* Abas */}
       <View style={styles.tabs}>

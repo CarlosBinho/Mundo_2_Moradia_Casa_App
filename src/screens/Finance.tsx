@@ -30,7 +30,7 @@ type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;
 export function Accounts({ navigation }: Props<'Accounts'>) {
   const { styles } = useTheme();
   const { user } = useAuth();
-  const { house } = useSession();
+  const { house, refresh } = useSession();
   const [month, setMonth] = useState(getCurrentCompetence()),
     [tab, setTab] = useState<'expenses' | 'pending'>('expenses');
   const [items, setItems] = useState<Expense[]>([]),
@@ -38,6 +38,21 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
     [busy, setBusy] = useState(true),
     [error, setError] = useState<string | null>(null),
     [revision, setRevision] = useState(0);
+  const fetchAccounts = useCallback(async () => {
+    setError(null);
+    try {
+      const list = await expenses.getExpensesByCompetence(
+        house.id,
+        tab === 'pending' ? '' : month,
+        user!.uid,
+      );
+      const ds = await Promise.all(list.map((e) => expenses.getExpenseDetail(e.id, user!.uid)));
+      setItems(list);
+      setDetails(ds);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [house.id, user, month, tab]);
   useFocusEffect(
     useCallback(() => {
       void revision;
@@ -80,6 +95,9 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
       title="Contas"
       subtitle={`${house.name} · sua visão como ${user?.displayName}`}
       back={() => navigation.navigate('Home')}
+      onRefresh={async () => {
+        await Promise.all([refresh(), fetchAccounts()]);
+      }}
     >
       {tab === 'expenses' && (
         <View style={[styles.card, styles.row]}>
@@ -159,7 +177,7 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
 export function Detail({ route, navigation }: Props<'Detail'>) {
   const { styles } = useTheme();
   const { user } = useAuth();
-  const { members } = useSession();
+  const { members, refresh } = useSession();
   const [detail, setDetail] = useState<expenses.ExpenseDetail | null>(null),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
@@ -229,7 +247,22 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
     }
   }
   return (
-    <Page title="Detalhes da despesa" back={() => navigation.goBack()}>
+    <Page
+      title="Detalhes da despesa"
+      back={() => navigation.goBack()}
+      onRefresh={async () => {
+        setError(null);
+        try {
+          const [, d] = await Promise.all([
+            refresh(),
+            expenses.getExpenseDetail(route.params.expenseId, user!.uid),
+          ]);
+          setDetail(d);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      }}
+    >
       {loading ? (
         <Busy />
       ) : !detail ? (

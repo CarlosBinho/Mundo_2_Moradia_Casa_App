@@ -14,7 +14,7 @@ type ShoppingTab = 'pending' | 'in_cart' | 'bought';
 export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'Shopping'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
-  const { house, members } = useSession();
+  const { house, members, refresh } = useSession();
 
   const [tab, setTab] = useState<ShoppingTab>('pending');
   const [items, setItems] = useState<ShoppingItem[]>([]);
@@ -151,6 +151,18 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
       title="Lista de compras"
       subtitle="Colaboração em tempo real para os suprimentos da moradia."
       back={() => navigation.goBack()}
+      onRefresh={async () => {
+        setError(null);
+        try {
+          const [, updatedItems] = await Promise.all([
+            refresh(),
+            shoppingService.getHouseShoppingItems(house.id, user!.uid),
+          ]);
+          setItems(updatedItems);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      }}
     >
       {/* Abas */}
       <View style={styles.tabs}>
