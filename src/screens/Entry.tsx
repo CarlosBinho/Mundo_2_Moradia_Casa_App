@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, ErrorText, Field, Page, styles } from '@/ui/kit';
+import { Button, ErrorText, Field, Page, useTheme } from '@/ui/kit';
 import * as houses from '@/services/houseService';
 import { newRequestId } from '@/services/api';
 export function Entry() {
+  const { styles } = useTheme();
   const auth = useAuth();
   const [mode, setMode] = useState<'welcome' | 'login' | 'signup' | 'reset'>('welcome');
   const [email, setEmail] = useState(''),

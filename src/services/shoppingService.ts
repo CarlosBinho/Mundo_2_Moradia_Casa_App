@@ -124,10 +124,7 @@ export const getHouseShoppingItems = async (
     throw new Error('Você não tem permissão para acessar a lista de compras');
   }
 
-  const itemsQuery = query(
-    collection(db, SHOPPING_COLLECTION),
-    where('houseId', '==', houseId),
-  );
+  const itemsQuery = query(collection(db, SHOPPING_COLLECTION), where('houseId', '==', houseId));
 
   const snapshot = await getDocs(itemsQuery);
   const items = snapshot.docs.map((d) => docToShoppingItem(d.id, d.data()));
@@ -212,7 +209,8 @@ export const updateShoppingItem = async (params: UpdateItemParams): Promise<Shop
   }
 
   if (notes !== undefined) {
-    if (notes && notes.length > 200) throw new Error('Observações devem ter no máximo 200 caracteres');
+    if (notes && notes.length > 200)
+      throw new Error('Observações devem ter no máximo 200 caracteres');
     updates.notes = notes ? notes.trim() : null;
   }
 
@@ -249,10 +247,7 @@ export const subscribeHouseShoppingItems = (
   callback: (items: ShoppingItem[]) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe => {
-  const itemsQuery = query(
-    collection(db, SHOPPING_COLLECTION),
-    where('houseId', '==', houseId),
-  );
+  const itemsQuery = query(collection(db, SHOPPING_COLLECTION), where('houseId', '==', houseId));
 
   return onSnapshot(
     itemsQuery,

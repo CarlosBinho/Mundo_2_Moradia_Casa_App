@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
-import { Button, Busy, ErrorText, Field, Page, styles } from '@/ui/kit';
+import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
 import * as expenses from '@/services/expenseService';
 import { Expense } from '@/types/expense';
 import {
@@ -28,6 +28,7 @@ export type MainRoutes = {
 };
 type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;
 export function Accounts({ navigation }: Props<'Accounts'>) {
+  const { styles } = useTheme();
   const { user } = useAuth();
   const { house } = useSession();
   const [month, setMonth] = useState(getCurrentCompetence()),
@@ -156,6 +157,7 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
   );
 }
 export function Detail({ route, navigation }: Props<'Detail'>) {
+  const { styles } = useTheme();
   const { user } = useAuth();
   const { members } = useSession();
   const [detail, setDetail] = useState<expenses.ExpenseDetail | null>(null),
@@ -365,6 +367,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
   );
 }
 export function ExpenseForm({ route, navigation }: Props<'Form'>) {
+  const { styles } = useTheme();
   const { user } = useAuth();
   const { house, members } = useSession();
   const [original, setOriginal] = useState<expenses.ExpenseDetail | null>(null),

@@ -6,7 +6,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, Busy, ErrorText, Field, Page, colors, styles } from '@/ui/kit';
+import { Button, Busy, ErrorText, Field, Page, ThemeSelector, useTheme } from '@/ui/kit';
 import { getMemberBalance } from '@/services/expenseService';
 import { getCurrentOccurrences } from '@/services/taskService';
 import { getHouseShoppingItems } from '@/services/shoppingService';
@@ -16,6 +16,7 @@ import { ShoppingItem } from '@/types/shopping';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>) {
+  const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members } = useSession();
 
@@ -120,9 +121,7 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
         ) : taskOccurrences.length > 0 ? (
           <>
             <Text style={styles.heading}>{taskOccurrences.length} tarefas ativas na casa</Text>
-            <Text style={styles.sub}>
-              Você está em dia com as suas obrigações no momento!
-            </Text>
+            <Text style={styles.sub}>Você está em dia com as suas obrigações no momento!</Text>
           </>
         ) : (
           <Text style={styles.sub}>Nenhuma tarefa cadastrada no momento.</Text>
@@ -159,6 +158,7 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
 }
 
 export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'House'>) {
+  const { styles, colors } = useTheme();
   const { house, members } = useSession();
   const { user, signOut, updateProfile } = useAuth();
   const [phone, setPhone] = useState(user?.phone || '');
@@ -256,8 +256,14 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         />
       </View>
 
-      {!!notice && <Text style={[styles.sub, { color: '#2d8a4e' }]}>{notice}</Text>}
+      {!!notice && <Text style={[styles.sub, { color: colors.success }]}>{notice}</Text>}
       <ErrorText message={error} />
+
+      <Text style={[styles.heading, { marginTop: 12 }]}>Aparência</Text>
+      <Text style={styles.sub}>
+        Escolha entre o tema claro, o modo noturno ou seguir o aparelho.
+      </Text>
+      <ThemeSelector />
 
       <Button
         title="Sair da conta"

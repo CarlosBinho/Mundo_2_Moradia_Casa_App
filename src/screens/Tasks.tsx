@@ -5,7 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
-import { Button, Busy, ErrorText, Field, Page, colors, styles } from '@/ui/kit';
+import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
 import * as taskService from '@/services/taskService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
 import { formatDate } from '@/utils/formatters';
@@ -13,6 +13,7 @@ import { formatDate } from '@/utils/formatters';
 type Tab = 'pending' | 'mine' | 'all';
 
 export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
+  const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members } = useSession();
 
@@ -29,9 +30,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [frequency, setFrequency] = useState<TaskFrequency>('weekly');
-  const [selectedMembers, setSelectedMembers] = useState<string[]>(
-    members.map((m) => m.userId),
-  );
+  const [selectedMembers, setSelectedMembers] = useState<string[]>(members.map((m) => m.userId));
 
   const loadData = useCallback(() => {
     void revision;
@@ -159,7 +158,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           onPress={() => setTab('pending')}
           style={[
             { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'pending' && { backgroundColor: 'white' },
+            tab === 'pending' && { backgroundColor: colors.surface },
           ]}
         >
           <Text
@@ -177,15 +176,11 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           onPress={() => setTab('mine')}
           style={[
             { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'mine' && { backgroundColor: 'white' },
+            tab === 'mine' && { backgroundColor: colors.surface },
           ]}
         >
           <Text
-            style={[
-              styles.heading,
-              { fontSize: 13 },
-              tab === 'mine' && { color: colors.primary },
-            ]}
+            style={[styles.heading, { fontSize: 13 }, tab === 'mine' && { color: colors.primary }]}
           >
             Minhas
           </Text>
@@ -195,15 +190,11 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           onPress={() => setTab('all')}
           style={[
             { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'all' && { backgroundColor: 'white' },
+            tab === 'all' && { backgroundColor: colors.surface },
           ]}
         >
           <Text
-            style={[
-              styles.heading,
-              { fontSize: 13 },
-              tab === 'all' && { color: colors.primary },
-            ]}
+            style={[styles.heading, { fontSize: 13 }, tab === 'all' && { color: colors.primary }]}
           >
             Cadastradas
           </Text>
@@ -253,9 +244,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           </View>
 
           <Text style={styles.label}>Ordem do rodízio (participantes)</Text>
-          <Text style={styles.sub}>
-            A escala alternará automaticamente entre os selecionados:
-          </Text>
+          <Text style={styles.sub}>A escala alternará automaticamente entre os selecionados:</Text>
           {members.map((m) => {
             const isSelected = selectedMembers.includes(m.userId);
             return (
@@ -264,20 +253,22 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                 onPress={() => toggleMemberSelection(m.userId)}
                 style={[
                   styles.card,
-                  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  },
                   isSelected && { borderColor: colors.primary, backgroundColor: colors.soft },
                 ]}
               >
-                <Text
-                  style={[styles.heading, { flex: 1 }]}
-                  numberOfLines={1}
-                >
+                <Text style={[styles.heading, { flex: 1 }]} numberOfLines={1}>
                   {m.displayName}
                   {m.userId === user?.uid ? ' (você)' : ''}
                 </Text>
                 <View
                   style={{
-                    backgroundColor: isSelected ? colors.primary : 'white',
+                    backgroundColor: isSelected ? colors.primary : colors.surface,
                     paddingHorizontal: 10,
                     paddingVertical: 6,
                     borderRadius: 8,
@@ -287,7 +278,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                 >
                   <Text
                     style={{
-                      color: isSelected ? 'white' : colors.muted,
+                      color: isSelected ? colors.onPrimary : colors.muted,
                       fontWeight: '700',
                       fontSize: 12,
                     }}
@@ -374,7 +365,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                   key={occ.id}
                   style={[
                     styles.card,
-                    isOverdue && { borderColor: colors.danger, backgroundColor: '#fdf8f8' },
+                    isOverdue && { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
                   ]}
                 >
                   <View style={styles.row}>
@@ -398,9 +389,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                     </Text>
                   </Text>
                   {taskObj && (
-                    <Text style={styles.sub}>
-                      Próximo após conclusão: {getNextPerson(taskObj)}
-                    </Text>
+                    <Text style={styles.sub}>Próximo após conclusão: {getNextPerson(taskObj)}</Text>
                   )}
 
                   {isMine ? (

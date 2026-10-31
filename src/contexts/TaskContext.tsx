@@ -73,56 +73,62 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const createTaskAction = useCallback(async (params: {
-    houseId: string;
-    userId: string;
-    title: string;
-    description?: string;
-    frequency: 'daily' | 'weekly';
-    rotationOrder: string[];
-  }) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const newTask = await taskService.createTask(params);
-      setTasks(prev => [newTask, ...prev]);
-      return newTask;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao criar tarefa');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const createTaskAction = useCallback(
+    async (params: {
+      houseId: string;
+      userId: string;
+      title: string;
+      description?: string;
+      frequency: 'daily' | 'weekly';
+      rotationOrder: string[];
+    }) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const newTask = await taskService.createTask(params);
+        setTasks((prev) => [newTask, ...prev]);
+        return newTask;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao criar tarefa');
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
-  const updateTaskAction = useCallback(async (params: {
-    taskId: string;
-    userId: string;
-    title?: string;
-    description?: string | null;
-    frequency?: 'daily' | 'weekly';
-    rotationOrder?: string[];
-  }) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const updated = await taskService.updateTask(params);
-      setTasks(prev => prev.map(t => t.id === updated.id ? updated : t));
-      return updated;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao atualizar tarefa');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const updateTaskAction = useCallback(
+    async (params: {
+      taskId: string;
+      userId: string;
+      title?: string;
+      description?: string | null;
+      frequency?: 'daily' | 'weekly';
+      rotationOrder?: string[];
+    }) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const updated = await taskService.updateTask(params);
+        setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+        return updated;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao atualizar tarefa');
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
   const deactivateTaskAction = useCallback(async (taskId: string, userId: string) => {
     setLoading(true);
     setError(null);
     try {
       await taskService.deactivateTask(taskId, userId);
-      setTasks(prev => prev.filter(t => t.id !== taskId));
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao desativar tarefa');
       throw err;
@@ -136,12 +142,8 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const completed = await taskService.completeOccurrence(occurrenceId, userId);
-      setCurrentOccurrences(prev =>
-        prev.map(o => o.id === completed.id ? completed : o)
-      );
-      setMyOccurrences(prev =>
-        prev.map(o => o.id === completed.id ? completed : o)
-      );
+      setCurrentOccurrences((prev) => prev.map((o) => (o.id === completed.id ? completed : o)));
+      setMyOccurrences((prev) => prev.map((o) => (o.id === completed.id ? completed : o)));
       return completed;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao concluir ocorrência');
@@ -151,26 +153,28 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const getTaskOccurrencesAction = useCallback(async (
-    taskId: string,
-    userId: string,
-    month?: string
-  ) => {
-    try {
-      return await taskService.getTaskOccurrences(taskId, userId, month ? { month } : undefined);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar histórico');
-      throw err;
-    }
-  }, []);
+  const getTaskOccurrencesAction = useCallback(
+    async (taskId: string, userId: string, month?: string) => {
+      try {
+        return await taskService.getTaskOccurrences(taskId, userId, month ? { month } : undefined);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao carregar histórico');
+        throw err;
+      }
+    },
+    [],
+  );
 
-  const refreshAll = useCallback(async (houseId: string, userId: string) => {
-    await Promise.all([
-      loadHouseTasks(houseId, userId),
-      loadCurrentOccurrences(houseId, userId),
-      loadMyOccurrences(houseId, userId),
-    ]);
-  }, [loadHouseTasks, loadCurrentOccurrences, loadMyOccurrences]);
+  const refreshAll = useCallback(
+    async (houseId: string, userId: string) => {
+      await Promise.all([
+        loadHouseTasks(houseId, userId),
+        loadCurrentOccurrences(houseId, userId),
+        loadMyOccurrences(houseId, userId),
+      ]);
+    },
+    [loadHouseTasks, loadCurrentOccurrences, loadMyOccurrences],
+  );
 
   return (
     <TaskContext.Provider

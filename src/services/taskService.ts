@@ -16,14 +16,10 @@ import {
 import { db } from '@/config/firebase';
 import { Task, TaskOccurrence, TaskFrequency, OccurrenceStatus } from '@/types/task';
 import { verifyMembership } from '@/services/houseService';
-import {
-  MAX_TASK_TITLE_LENGTH,
-  MAX_TASK_DESCRIPTION_LENGTH,
-} from '@/config/constants';
+import { MAX_TASK_TITLE_LENGTH, MAX_TASK_DESCRIPTION_LENGTH } from '@/config/constants';
 
 const TASKS_COLLECTION = 'tasks';
 const OCCURRENCES_COLLECTION = 'task_occurrences';
-
 
 // --- Interfaces de parâmetros ---
 
@@ -70,13 +66,8 @@ const addDays = (date: Date, days: number): Date => {
  * Verifica se todos os userIds pertencem à casa usando a coleção memberships.
  * Reutiliza o verifyMembership do houseService.
  */
-const verifyAllMembersOfHouse = async (
-  houseId: string,
-  userIds: string[],
-): Promise<boolean> => {
-  const checks = await Promise.all(
-    userIds.map((uid) => verifyMembership(uid, houseId)),
-  );
+const verifyAllMembersOfHouse = async (houseId: string, userIds: string[]): Promise<boolean> => {
+  const checks = await Promise.all(userIds.map((uid) => verifyMembership(uid, houseId)));
   return checks.every(Boolean);
 };
 
@@ -189,10 +180,7 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
 // ============================
 // 2. Consultar tarefa
 // ============================
-export const getTask = async (
-  taskId: string,
-  requestingUserId: string,
-): Promise<Task | null> => {
+export const getTask = async (taskId: string, requestingUserId: string): Promise<Task | null> => {
   const taskRef = doc(db, TASKS_COLLECTION, taskId);
   const taskSnap = await getDoc(taskRef);
 
@@ -210,19 +198,13 @@ export const getTask = async (
 // ============================
 // 3. Listar tarefas da casa
 // ============================
-export const getHouseTasks = async (
-  houseId: string,
-  requestingUserId: string,
-): Promise<Task[]> => {
+export const getHouseTasks = async (houseId: string, requestingUserId: string): Promise<Task[]> => {
   const belongs = await verifyMembership(requestingUserId, houseId);
   if (!belongs) {
     throw new Error('Você não tem permissão para acessar esta tarefa');
   }
 
-  const tasksQuery = query(
-    collection(db, TASKS_COLLECTION),
-    where('houseId', '==', houseId),
-  );
+  const tasksQuery = query(collection(db, TASKS_COLLECTION), where('houseId', '==', houseId));
 
   const snapshot = await getDocs(tasksQuery);
   return snapshot.docs
@@ -256,7 +238,11 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
       throw new Error(`Título deve ter no máximo ${MAX_TASK_TITLE_LENGTH} caracteres`);
     }
   }
-  if (description !== undefined && description !== null && description.length > MAX_TASK_DESCRIPTION_LENGTH) {
+  if (
+    description !== undefined &&
+    description !== null &&
+    description.length > MAX_TASK_DESCRIPTION_LENGTH
+  ) {
     throw new Error(`Descrição deve ter no máximo ${MAX_TASK_DESCRIPTION_LENGTH} caracteres`);
   }
 
@@ -289,10 +275,7 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
 // ============================
 // 5. Desativar tarefa
 // ============================
-export const deactivateTask = async (
-  taskId: string,
-  userId: string,
-): Promise<void> => {
+export const deactivateTask = async (taskId: string, userId: string): Promise<void> => {
   const taskRef = doc(db, TASKS_COLLECTION, taskId);
   const taskSnap = await getDoc(taskRef);
   if (!taskSnap.exists()) {
@@ -331,10 +314,7 @@ export const getTaskOccurrences = async (
     throw new Error('Você não tem permissão para acessar esta tarefa');
   }
 
-  const occQuery = query(
-    collection(db, OCCURRENCES_COLLECTION),
-    where('taskId', '==', taskId),
-  );
+  const occQuery = query(collection(db, OCCURRENCES_COLLECTION), where('taskId', '==', taskId));
 
   const snapshot = await getDocs(occQuery);
   let occurrences = snapshot.docs
@@ -367,10 +347,7 @@ export const getCurrentOccurrences = async (
     throw new Error('Você não tem permissão para acessar esta tarefa');
   }
 
-  const occQuery = query(
-    collection(db, OCCURRENCES_COLLECTION),
-    where('houseId', '==', houseId),
-  );
+  const occQuery = query(collection(db, OCCURRENCES_COLLECTION), where('houseId', '==', houseId));
 
   const snapshot = await getDocs(occQuery);
   return snapshot.docs
@@ -517,9 +494,7 @@ const generateNextOccurrence = async (
 // ============================
 // 11. Marcar ocorrências atrasadas
 // ============================
-export const checkOverdueOccurrences = async (
-  houseId: string,
-): Promise<number> => {
+export const checkOverdueOccurrences = async (houseId: string): Promise<number> => {
   const now = new Date();
 
   const occQuery = query(

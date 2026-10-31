@@ -4,7 +4,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
-import { Button, Busy, ErrorText, Field, Page, colors, styles } from '@/ui/kit';
+import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
 import * as shoppingService from '@/services/shoppingService';
 import { ShoppingItem, ShoppingItemStatus } from '@/types/shopping';
 import { formatDate } from '@/utils/formatters';
@@ -12,6 +12,7 @@ import { formatDate } from '@/utils/formatters';
 type ShoppingTab = 'pending' | 'in_cart' | 'bought';
 
 export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'Shopping'>) {
+  const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members } = useSession();
 
@@ -127,7 +128,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
           onPress={() => setTab('pending')}
           style={[
             { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'pending' && { backgroundColor: 'white' },
+            tab === 'pending' && { backgroundColor: colors.surface },
           ]}
         >
           <Text
@@ -145,7 +146,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
           onPress={() => setTab('in_cart')}
           style={[
             { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'in_cart' && { backgroundColor: 'white' },
+            tab === 'in_cart' && { backgroundColor: colors.surface },
           ]}
         >
           <Text
@@ -163,7 +164,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
           onPress={() => setTab('bought')}
           style={[
             { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'bought' && { backgroundColor: 'white' },
+            tab === 'bought' && { backgroundColor: colors.surface },
           ]}
         >
           <Text
@@ -255,9 +256,9 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                   fontWeight: '600',
                   color:
                     item.status === 'bought'
-                      ? '#2d8a4e'
+                      ? colors.success
                       : item.status === 'in_cart'
-                        ? '#c97800'
+                        ? colors.warning
                         : colors.primary,
                 }}
               >
@@ -279,7 +280,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
               </Text>
             )}
             {item.boughtAt && (
-              <Text style={[styles.sub, { fontSize: 12, color: '#2d8a4e' }]}>
+              <Text style={[styles.sub, { fontSize: 12, color: colors.success }]}>
                 Comprado em {formatDate(item.boughtAt)}
               </Text>
             )}

@@ -86,9 +86,12 @@ export function HouseProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const refreshHouse = useCallback(async (userId: string) => {
-    await loadUserHouse(userId);
-  }, [loadUserHouse]);
+  const refreshHouse = useCallback(
+    async (userId: string) => {
+      await loadUserHouse(userId);
+    },
+    [loadUserHouse],
+  );
 
   return (
     <HouseContext.Provider

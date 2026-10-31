@@ -5,7 +5,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TextInputProps,
@@ -13,67 +12,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DesignIcon } from './DesignIcon';
-export const colors = {
-  bg: '#fdfcfb',
-  ink: '#24202d',
-  muted: '#72697d',
-  primary: '#6842c2',
-  border: '#e5dceb',
-  soft: '#f0ebf5',
-  danger: '#ad2844',
-};
-export const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.bg },
-  content: {
-    padding: 24,
-    gap: 16,
-    width: '100%',
-    maxWidth: 560,
-    alignSelf: 'center',
-    paddingBottom: 40,
-  },
-  title: { fontSize: 29, fontWeight: '700', letterSpacing: -1, color: colors.ink },
-  sub: { fontSize: 13, lineHeight: 21, color: colors.muted },
-  label: { fontSize: 13, color: '#615b69', marginBottom: 8 },
-  input: {
-    backgroundColor: 'white',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    padding: 14,
-    minHeight: 48,
-    color: colors.ink,
-    fontSize: 15,
-  },
-  button: {
-    backgroundColor: colors.primary,
-    padding: 15,
-    borderRadius: 11,
-    minHeight: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonText: { color: 'white', fontSize: 14, fontWeight: '600' },
-  card: {
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 13,
-    backgroundColor: 'white',
-    gap: 8,
-  },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  heading: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  amount: { fontSize: 30, fontWeight: '600', color: '#493253' },
-  error: { color: colors.danger, fontSize: 14, lineHeight: 21 },
-  tabs: {
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: colors.soft,
-    padding: 4,
-    borderRadius: 11,
-  },
-});
+import { useTheme } from '@/contexts/ThemeContext';
+import { ThemePreference } from './theme';
+export { useTheme };
 export function Page({
   title,
   subtitle,
@@ -85,6 +26,7 @@ export function Page({
   children: React.ReactNode;
   back?: () => void;
 }) {
+  const { styles } = useTheme();
   return (
     <SafeAreaView style={styles.page}>
       <KeyboardAvoidingView
@@ -125,6 +67,38 @@ export function Page({
     </SafeAreaView>
   );
 }
+/** Seletor completo de aparência: claro, escuro ou seguir o sistema. */
+export function ThemeSelector() {
+  const { preference, setPreference, styles, colors } = useTheme();
+  const options: { value: ThemePreference; label: string }[] = [
+    { value: 'light', label: '☀️ Claro' },
+    { value: 'dark', label: '🌙 Escuro' },
+    { value: 'system', label: 'Sistema' },
+  ];
+  return (
+    <View style={styles.tabs} accessibilityRole="radiogroup">
+      {options.map((o) => {
+        const selected = preference === o.value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            onPress={() => setPreference(o.value)}
+            style={[
+              { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
+              selected && { backgroundColor: colors.surface },
+            ]}
+          >
+            <Text style={[styles.heading, { fontSize: 13 }, selected && { color: colors.primary }]}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 export function Button({
   title,
   onPress,
@@ -138,6 +112,7 @@ export function Button({
   disabled?: boolean;
   danger?: boolean;
 }) {
+  const { styles, colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -151,17 +126,27 @@ export function Button({
         disabled && { opacity: 0.5 },
       ]}
     >
-      <Text style={[styles.buttonText, secondary && { color: colors.primary }]}>{title}</Text>
+      <Text
+        style={[
+          styles.buttonText,
+          secondary && { color: colors.primary },
+          danger && { color: colors.onDanger },
+        ]}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
+  const { styles, colors, mode } = useTheme();
   return (
     <View>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
+        keyboardAppearance={mode}
         {...props}
         style={[
           styles.input,
@@ -173,9 +158,11 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   );
 }
 export function Busy() {
+  const { colors } = useTheme();
   return <ActivityIndicator accessibilityLabel="Carregando" color={colors.primary} />;
 }
 export function ErrorText({ message }: { message: string | null }) {
+  const { styles } = useTheme();
   return message ? (
     <Text accessibilityRole="alert" style={styles.error}>
       {message}

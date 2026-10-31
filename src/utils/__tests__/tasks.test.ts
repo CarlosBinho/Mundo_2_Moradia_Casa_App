@@ -1,5 +1,8 @@
 describe('Regras do Módulo de Tarefas e Rodízio (E2.1)', () => {
-  function getNextAssignee(rotationOrder: string[], currentIndex: number): { nextIndex: number; nextAssignee: string } {
+  function getNextAssignee(
+    rotationOrder: string[],
+    currentIndex: number,
+  ): { nextIndex: number; nextAssignee: string } {
     const nextIndex = (currentIndex + 1) % rotationOrder.length;
     return {
       nextIndex,
