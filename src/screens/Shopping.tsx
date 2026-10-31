@@ -114,6 +114,36 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     }
   }
 
+  function buildExpenseTitle(targetItems: ShoppingItem[]): string {
+    if (targetItems.length === 0) return 'Compras da casa';
+    if (targetItems.length === 1) {
+      const single = targetItems[0];
+      return `Compra: ${single.quantity}x ${single.name}`.slice(0, 100);
+    }
+    const summary = targetItems.map((i) => `${i.quantity}x ${i.name}`).join(', ');
+    return `Compras: ${summary}`.slice(0, 100);
+  }
+
+  async function handleConfirmAndCreateExpense(targetItems: ShoppingItem[]) {
+    if (actionBusy || targetItems.length === 0) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      for (const item of targetItems) {
+        if (item.status !== 'bought') {
+          await shoppingService.updateShoppingItemStatus(item.id, user!.uid, 'bought');
+        }
+      }
+      navigation.navigate('Form', {
+        initialTitle: buildExpenseTitle(targetItems),
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   const filteredItems = items.filter((item) => item.status === tab);
 
   return (
@@ -231,6 +261,26 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
       )}
 
       {/* Listagem */}
+      {!busy && tab === 'in_cart' && filteredItems.length > 0 && (
+        <Button
+          title={`✓ Finalizar carrinho (${filteredItems.length}) e lançar despesa`}
+          disabled={actionBusy}
+          onPress={() => handleConfirmAndCreateExpense(filteredItems)}
+        />
+      )}
+
+      {!busy && tab === 'bought' && filteredItems.length > 0 && (
+        <Button
+          title={`Lançar despesa dos comprados (${filteredItems.length})`}
+          disabled={actionBusy}
+          onPress={() =>
+            navigation.navigate('Form', {
+              initialTitle: buildExpenseTitle(filteredItems),
+            })
+          }
+        />
+      )}
+
       {busy ? (
         <Busy />
       ) : filteredItems.length === 0 ? (
@@ -303,6 +353,12 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                     onPress={() => handleStatusChange(item.id, 'bought')}
                   />
                   <Button
+                    title="Confirmar e lançar despesa"
+                    secondary
+                    disabled={actionBusy}
+                    onPress={() => handleConfirmAndCreateExpense([item])}
+                  />
+                  <Button
                     title="↩ Voltar para pendente"
                     secondary
                     disabled={actionBusy}
@@ -312,12 +368,23 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
               )}
 
               {item.status === 'bought' && (
-                <Button
-                  title="↻ Adicionar à lista novamente"
-                  secondary
-                  disabled={actionBusy}
-                  onPress={() => handleStatusChange(item.id, 'pending')}
-                />
+                <>
+                  <Button
+                    title="Lançar como despesa"
+                    disabled={actionBusy}
+                    onPress={() =>
+                      navigation.navigate('Form', {
+                        initialTitle: buildExpenseTitle([item]),
+                      })
+                    }
+                  />
+                  <Button
+                    title="↻ Adicionar à lista novamente"
+                    secondary
+                    disabled={actionBusy}
+                    onPress={() => handleStatusChange(item.id, 'pending')}
+                  />
+                </>
               )}
 
               <Button

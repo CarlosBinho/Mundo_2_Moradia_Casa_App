@@ -21,7 +21,7 @@ export type MainRoutes = {
   Home: undefined;
   Accounts: undefined;
   Detail: { expenseId: string };
-  Form: { expenseId?: string } | undefined;
+  Form: { expenseId?: string; initialTitle?: string } | undefined;
   House: undefined;
   Tasks: undefined;
   Shopping: undefined;
@@ -373,7 +373,7 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
   const [original, setOriginal] = useState<expenses.ExpenseDetail | null>(null),
     [loading, setLoading] = useState(!!route.params?.expenseId),
     [loadFailed, setLoadFailed] = useState(false);
-  const [title, setTitle] = useState(''),
+  const [title, setTitle] = useState(route.params?.initialTitle || ''),
     [total, setTotal] = useState(''),
     [date, setDate] = useState(formatDate(new Date())),
     [recipient, setRecipient] = useState<string | null>(user!.uid),
