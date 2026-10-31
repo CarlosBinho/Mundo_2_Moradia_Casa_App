@@ -8,6 +8,7 @@ import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, Busy, ErrorText, Field, Page, ThemeSelector, useTheme } from '@/ui/kit';
 import { getMemberBalance } from '@/services/expenseService';
+import { leaveHouse } from '@/services/houseService';
 import { getCurrentOccurrences } from '@/services/taskService';
 import { getHouseShoppingItems } from '@/services/shoppingService';
 import { MemberBalance } from '@/types/expense';
@@ -159,12 +160,14 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
 
 export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'House'>) {
   const { styles, colors } = useTheme();
-  const { house, members } = useSession();
+  const { house, members, refresh } = useSession();
   const { user, signOut, updateProfile, deleteAccount } = useAuth();
   const [phone, setPhone] = useState(user?.phone || '');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
@@ -181,6 +184,19 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleLeaveHouse() {
+    if (leaving || !user) return;
+    setLeaving(true);
+    setError(null);
+    try {
+      await leaveHouse(house.id, user.uid);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message || 'Não foi possível sair da casa.');
+      setLeaving(false);
     }
   }
 
@@ -285,6 +301,40 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         Escolha entre o tema claro, o modo noturno ou seguir o aparelho.
       </Text>
       <ThemeSelector />
+
+      {!confirmLeave ? (
+        <Button
+          title="Sair da casa"
+          secondary
+          onPress={() => {
+            setError(null);
+            setConfirmLeave(true);
+          }}
+        />
+      ) : (
+        <View style={[styles.card, { borderColor: colors.danger }]}>
+          <Text style={styles.heading}>Sair de {house.name}?</Text>
+          <Text style={styles.sub}>
+            A casa e os registros existentes continuarão salvos para os demais moradores, e sua
+            conta permanecerá ativa para entrar em outra casa ou criar uma nova.
+          </Text>
+          <Button
+            title={leaving ? 'Saindo da casa...' : 'Sim, sair da casa'}
+            danger
+            disabled={leaving}
+            onPress={() => void handleLeaveHouse()}
+          />
+          <Button
+            title="Cancelar"
+            secondary
+            disabled={leaving}
+            onPress={() => {
+              setConfirmLeave(false);
+              setError(null);
+            }}
+          />
+        </View>
+      )}
 
       <Button
         title="Sair da conta"

@@ -9,6 +9,7 @@ interface HouseContextData {
   error: string | null;
   createHouse: (userId: string, name: string) => Promise<House>;
   joinHouse: (userId: string, code: string) => Promise<House>;
+  leaveHouse: (houseId: string, userId: string) => Promise<void>;
   loadUserHouse: (userId: string) => Promise<void>;
   loadMembers: (houseId: string, userId: string) => Promise<void>;
   refreshHouse: (userId: string) => Promise<void>;
@@ -93,6 +94,22 @@ export function HouseProvider({ children }: { children: ReactNode }) {
     [loadUserHouse],
   );
 
+  const leaveHouseAction = useCallback(async (houseId: string, userId: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      await houseService.leaveHouse(houseId, userId);
+      setHouse(null);
+      setMembers([]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erro ao sair da casa';
+      setError(message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   return (
     <HouseContext.Provider
       value={{
@@ -102,6 +119,7 @@ export function HouseProvider({ children }: { children: ReactNode }) {
         error,
         createHouse: createHouseAction,
         joinHouse: joinHouseAction,
+        leaveHouse: leaveHouseAction,
         loadUserHouse,
         loadMembers,
         refreshHouse,

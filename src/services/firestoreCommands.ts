@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  updateDoc,
   query,
   where,
   runTransaction,
@@ -120,6 +121,37 @@ export async function firestoreCommand(
     );
   }
   if (operation === 'house') return read('houses', data.houseId);
+  if (operation === 'leaveHouse') {
+    const houseId = String(data.houseId || '');
+    ensure(houseId.length > 0, 'Casa inválida.');
+    const taskDocs = await list('tasks', 'houseId', houseId);
+    for (const taskDoc of taskDocs) {
+      const t = taskDoc.data();
+      if (t.active && Array.isArray(t.rotationOrder) && t.rotationOrder.includes(userId)) {
+        const nextRotation = t.rotationOrder.filter((id: string) => id !== userId);
+        if (nextRotation.length === 0) {
+          await updateDoc(taskDoc.ref, { active: false, updatedAt: serverTimestamp() });
+        } else {
+          const currentIdx =
+            typeof t.currentRotationIndex === 'number' ? t.currentRotationIndex : 0;
+          await updateDoc(taskDoc.ref, {
+            rotationOrder: nextRotation,
+            currentRotationIndex: Math.min(currentIdx, nextRotation.length - 1),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+    await runTransaction(db, async (tx) => {
+      const lockRef = ref('user_houses', userId);
+      const memberRef = ref('memberships', `${userId}_${houseId}`);
+      const [lockSnap, memberSnap] = await Promise.all([tx.get(lockRef), tx.get(memberRef)]);
+      ensure(lockSnap.exists() || memberSnap.exists(), 'Você não pertence a esta casa.');
+      if (lockSnap.exists()) tx.delete(lockRef);
+      if (memberSnap.exists()) tx.delete(memberRef);
+    });
+    return null;
+  }
   if (operation === 'listExpenses') {
     let rows = await list('expenses', 'houseId', data.houseId);
     const unfinished = rows.filter((r) => r.data().editing && r.data().authorId === userId);

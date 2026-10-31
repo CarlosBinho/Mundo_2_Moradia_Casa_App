@@ -43,3 +43,7 @@ export async function verifyMembership(uid: string, houseId: string): Promise<bo
   if (!auth.currentUser) return false;
   return (await getHouseMembers(houseId, auth.currentUser.uid)).some((m) => m.userId === uid);
 }
+export async function leaveHouse(houseId: string, uid: string): Promise<void> {
+  requireUser(uid);
+  await api('leaveHouse', { houseId });
+}

@@ -32,6 +32,8 @@ service cloud.firestore {
    allow get: if signed() && (uid == request.auth.uid || member(resource.data.houseId));
    allow create: if signed() && uid == request.auth.uid && request.resource.data.keys().hasOnly(['houseId'])
     && memberAfter(uid,request.resource.data.houseId);
+   allow delete: if signed() && uid == request.auth.uid
+    && !existsAfter(/databases/$(database)/documents/memberships/$(uid + '_' + resource.data.houseId));
   }
   match /houses/{id} {
    allow get: if member(id);
@@ -58,6 +60,8 @@ service cloud.firestore {
     && !exists(/databases/$(database)/documents/user_houses/$(request.auth.uid))
     && getAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid)).data.houseId == request.resource.data.houseId
     && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == request.resource.data.houseId;
+   allow delete: if signed() && resource.data.userId == request.auth.uid
+    && !existsAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid));
   }
   match /operation_receipts/{id} {
    allow get: if signed() && id.matches('^' + request.auth.uid + '_.*');
