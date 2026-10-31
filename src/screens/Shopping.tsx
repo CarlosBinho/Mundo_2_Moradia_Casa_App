@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -7,7 +7,13 @@ import { MainRoutes } from './Finance';
 import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
 import * as shoppingService from '@/services/shoppingService';
 import { ShoppingItem, ShoppingItemStatus } from '@/types/shopping';
-import { formatDate } from '@/utils/formatters';
+import {
+  formatCompetence,
+  formatDate,
+  formatDateTime,
+  getCurrentCompetence,
+} from '@/utils/formatters';
+import { newRequestId } from '@/services/api';
 
 type ShoppingTab = 'pending' | 'in_cart' | 'bought';
 
@@ -17,18 +23,22 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
   const { house, members, refresh } = useSession();
 
   const [tab, setTab] = useState<ShoppingTab>('pending');
+  const [month, setMonth] = useState(getCurrentCompetence());
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [busy, setBusy] = useState(true);
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reconnectSeq, setReconnectSeq] = useState(0);
 
   // Form states
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [notes, setNotes] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+  const addRequestId = useRef(newRequestId());
 
   useEffect(() => {
+    void reconnectSeq;
     setBusy(true);
     setError(null);
 
@@ -40,15 +50,39 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
         setBusy(false);
       },
       (err) => {
-        setError(err.message);
+        setError(err.message || 'Falha na conexão com a lista de compras.');
         setBusy(false);
       },
     );
 
     return () => unsubscribe();
-  }, [house.id, user]);
+  }, [house.id, user, reconnectSeq]);
 
-  function getMemberName(userId: string) {
+  const handleReconnect = useCallback(async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const [, updatedItems] = await Promise.all([
+        refresh(),
+        shoppingService.getHouseShoppingItems(house.id, user!.uid),
+      ]);
+      setItems(updatedItems);
+      setReconnectSeq((v) => v + 1);
+    } catch (e) {
+      setError((e as Error).message || 'Não foi possível reconectar.');
+    } finally {
+      setBusy(false);
+    }
+  }, [house.id, refresh, user]);
+
+  function shiftMonth(delta: number) {
+    const [y, m] = month.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+
+  function getMemberName(userId: string | null | undefined) {
+    if (!userId) return 'Morador';
     if (userId === user?.uid) return 'Você';
     const found = members.find((m) => m.userId === userId);
     return found?.displayName || 'Morador';
@@ -76,7 +110,9 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
         name: name.trim(),
         quantity: qty,
         notes: notes.trim() || undefined,
+        requestId: addRequestId.current,
       });
+      addRequestId.current = newRequestId();
       setName('');
       setQuantity('1');
       setNotes('');
@@ -88,12 +124,14 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     }
   }
 
-  async function handleStatusChange(itemId: string, newStatus: ShoppingItemStatus) {
+  async function handleStatusChange(item: ShoppingItem, newStatus: ShoppingItemStatus) {
     if (actionBusy) return;
     setActionBusy(true);
     setError(null);
     try {
-      await shoppingService.updateShoppingItemStatus(itemId, user!.uid, newStatus);
+      await shoppingService.updateShoppingItemStatus(item.id, user!.uid, newStatus, {
+        expectedVersion: item.version,
+      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -114,7 +152,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     }
   }
 
-  function buildExpenseTitle(targetItems: ShoppingItem[]): string {
+  function buildExpenseTitle(targetItems: Array<{ name: string; quantity: number }>): string {
     if (targetItems.length === 0) return 'Compras da casa';
     if (targetItems.length === 1) {
       const single = targetItems[0];
@@ -131,7 +169,9 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     try {
       for (const item of targetItems) {
         if (item.status !== 'bought') {
-          await shoppingService.updateShoppingItemStatus(item.id, user!.uid, 'bought');
+          await shoppingService.updateShoppingItemStatus(item.id, user!.uid, 'bought', {
+            expectedVersion: item.version,
+          });
         }
       }
       navigation.navigate('Form', {
@@ -144,7 +184,10 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     }
   }
 
-  const filteredItems = items.filter((item) => item.status === tab);
+  // A lista atual continua mostrando itens não comprados mesmo se criados em meses anteriores
+  const filteredActiveItems = items.filter((item) => item.status === tab);
+  // O histórico de compras usa a data de compra (boughtAt) e preserva compras anteriores
+  const monthlyBoughtEntries = shoppingService.filterShoppingHistoryByMonth(items, month);
 
   return (
     <Page
@@ -222,6 +265,25 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
       </View>
 
       <ErrorText message={error} />
+      {!!error && (
+        <Button
+          title="Tentar novamente / Reconectar"
+          secondary
+          disabled={busy || actionBusy}
+          onPress={() => void handleReconnect()}
+        />
+      )}
+
+      {/* Seletor de mês para o Histórico de Compras */}
+      {tab === 'bought' && (
+        <View style={[styles.card, styles.row]}>
+          <Button title="‹" secondary onPress={() => shiftMonth(-1)} />
+          <Text accessibilityLabel="Mês do histórico de compras" style={styles.heading}>
+            {formatCompetence(month)}
+          </Text>
+          <Button title="›" secondary onPress={() => shiftMonth(1)} />
+        </View>
+      )}
 
       {/* Adicionar item */}
       {!showAddForm ? (
@@ -230,6 +292,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
           secondary
           onPress={() => {
             setError(null);
+            addRequestId.current = newRequestId();
             setShowAddForm(true);
           }}
         />
@@ -240,26 +303,35 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
             label="Nome do produto"
             placeholder="Ex: Detergente, Café em pó"
             value={name}
-            onChangeText={setName}
+            onChangeText={(v) => {
+              setName(v);
+              addRequestId.current = newRequestId();
+            }}
           />
           <Field
             label="Quantidade"
             placeholder="1"
             value={quantity}
-            onChangeText={setQuantity}
+            onChangeText={(v) => {
+              setQuantity(v);
+              addRequestId.current = newRequestId();
+            }}
             keyboardType="number-pad"
           />
           <Field
             label="Observação (opcional)"
             placeholder="Ex: Marca preferida ou tamanho"
             value={notes}
-            onChangeText={setNotes}
+            onChangeText={(v) => {
+              setNotes(v);
+              addRequestId.current = newRequestId();
+            }}
           />
 
           <Button
             title={actionBusy ? 'Adicionando...' : 'Confirmar e adicionar'}
             disabled={actionBusy}
-            onPress={handleAddItem}
+            onPress={() => void handleAddItem()}
           />
           <Button
             title="Cancelar"
@@ -272,63 +344,128 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
         </View>
       )}
 
-      {/* Listagem */}
-      {!busy && tab === 'in_cart' && filteredItems.length > 0 && (
+      {/* Ações em lote */}
+      {!busy && tab === 'in_cart' && filteredActiveItems.length > 0 && (
         <Button
-          title={`✓ Finalizar carrinho (${filteredItems.length}) e lançar despesa`}
+          title={`✓ Finalizar carrinho (${filteredActiveItems.length}) e lançar despesa`}
           disabled={actionBusy}
-          onPress={() => handleConfirmAndCreateExpense(filteredItems)}
+          onPress={() => void handleConfirmAndCreateExpense(filteredActiveItems)}
         />
       )}
 
-      {!busy && tab === 'bought' && filteredItems.length > 0 && (
+      {!busy && tab === 'bought' && monthlyBoughtEntries.length > 0 && (
         <Button
-          title={`Lançar despesa dos comprados (${filteredItems.length})`}
+          title={`Lançar despesa dos comprados em ${formatCompetence(month)} (${monthlyBoughtEntries.length})`}
           disabled={actionBusy}
           onPress={() =>
             navigation.navigate('Form', {
-              initialTitle: buildExpenseTitle(filteredItems),
+              initialTitle: buildExpenseTitle(
+                monthlyBoughtEntries.map((e) => ({ name: e.item.name, quantity: e.quantity })),
+              ),
             })
           }
         />
       )}
 
+      {/* Listagem */}
       {busy ? (
         <Busy />
-      ) : filteredItems.length === 0 ? (
+      ) : tab === 'bought' ? (
+        monthlyBoughtEntries.length === 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.sub}>
+              Nenhum item comprado registrado em {formatCompetence(month)}.
+            </Text>
+          </View>
+        ) : (
+          monthlyBoughtEntries.map((entry) => {
+            const { item, boughtAt, boughtBy, quantity: boughtQty } = entry;
+            const isCurrentlyBought = item.status === 'bought';
+
+            return (
+              <View key={entry.key} style={styles.card}>
+                <View style={styles.row}>
+                  <Text style={[styles.heading, { flex: 1 }]}>
+                    {boughtQty}x {item.name}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '600',
+                      color: colors.success,
+                    }}
+                  >
+                    Comprado
+                  </Text>
+                </View>
+
+                {!!item.notes && <Text style={styles.sub}>Obs: {item.notes}</Text>}
+                <Text style={[styles.sub, { fontSize: 12, color: colors.success }]}>
+                  Comprado em {formatDateTime(boughtAt)} por {getMemberName(boughtBy)}
+                </Text>
+                <Text style={[styles.sub, { fontSize: 12 }]}>
+                  Adicionado originalmente por {getMemberName(item.addedBy)} em{' '}
+                  {formatDate(item.addedAt)}
+                </Text>
+                {!isCurrentlyBought && (
+                  <Text style={[styles.sub, { fontSize: 12, color: colors.primary }]}>
+                    Status atual: {item.status === 'in_cart' ? 'No carrinho' : 'Pendente'} novamente
+                    na lista ativa (histórico de compra preservado)
+                  </Text>
+                )}
+
+                <View style={{ marginTop: 8, gap: 8 }}>
+                  <Button
+                    title="Lançar como despesa"
+                    disabled={actionBusy}
+                    onPress={() =>
+                      navigation.navigate('Form', {
+                        initialTitle: buildExpenseTitle([{ name: item.name, quantity: boughtQty }]),
+                      })
+                    }
+                  />
+                  {isCurrentlyBought && (
+                    <Button
+                      title="↻ Adicionar à lista novamente"
+                      secondary
+                      disabled={actionBusy}
+                      onPress={() => void handleStatusChange(item, 'pending')}
+                    />
+                  )}
+                  <Button
+                    title="Excluir item"
+                    danger
+                    disabled={actionBusy}
+                    onPress={() => void handleDelete(item.id)}
+                  />
+                </View>
+              </View>
+            );
+          })
+        )
+      ) : filteredActiveItems.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.sub}>
             {tab === 'pending'
               ? 'Nenhum item pendente para comprar! A despensa está em dia.'
-              : tab === 'in_cart'
-                ? 'Nenhum item adicionado ao carrinho no momento.'
-                : 'Nenhum item comprado registrado ainda.'}
+              : 'Nenhum item adicionado ao carrinho no momento.'}
           </Text>
         </View>
       ) : (
-        filteredItems.map((item) => (
+        filteredActiveItems.map((item) => (
           <View key={item.id} style={styles.card}>
             <View style={styles.row}>
-              <Text style={styles.heading}>
+              <Text style={[styles.heading, { flex: 1 }]}>
                 {item.quantity}x {item.name}
               </Text>
               <Text
                 style={{
                   fontSize: 12,
                   fontWeight: '600',
-                  color:
-                    item.status === 'bought'
-                      ? colors.success
-                      : item.status === 'in_cart'
-                        ? colors.warning
-                        : colors.primary,
+                  color: item.status === 'in_cart' ? colors.warning : colors.primary,
                 }}
               >
-                {item.status === 'bought'
-                  ? 'Comprado'
-                  : item.status === 'in_cart'
-                    ? 'No carrinho'
-                    : 'Pendente'}
+                {item.status === 'in_cart' ? 'No carrinho' : 'Pendente'}
               </Text>
             </View>
 
@@ -338,12 +475,14 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
             </Text>
             {item.lastChangedBy !== item.addedBy && (
               <Text style={[styles.sub, { fontSize: 12 }]}>
-                Última alteração por {getMemberName(item.lastChangedBy)}
+                Última alteração por {getMemberName(item.lastChangedBy)} em{' '}
+                {formatDateTime(item.lastChangedAt)}
               </Text>
             )}
-            {item.boughtAt && (
+            {!!item.lastBoughtAt && (
               <Text style={[styles.sub, { fontSize: 12, color: colors.success }]}>
-                Comprado em {formatDate(item.boughtAt)}
+                Última compra anterior em {formatDate(item.lastBoughtAt)} por{' '}
+                {getMemberName(item.lastBoughtBy || item.lastChangedBy)}
               </Text>
             )}
 
@@ -353,7 +492,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                 <Button
                   title="🛒 Colocar no carrinho"
                   disabled={actionBusy}
-                  onPress={() => handleStatusChange(item.id, 'in_cart')}
+                  onPress={() => void handleStatusChange(item, 'in_cart')}
                 />
               )}
 
@@ -362,39 +501,19 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                   <Button
                     title="✓ Confirmar compra"
                     disabled={actionBusy}
-                    onPress={() => handleStatusChange(item.id, 'bought')}
+                    onPress={() => void handleStatusChange(item, 'bought')}
                   />
                   <Button
                     title="Confirmar e lançar despesa"
                     secondary
                     disabled={actionBusy}
-                    onPress={() => handleConfirmAndCreateExpense([item])}
+                    onPress={() => void handleConfirmAndCreateExpense([item])}
                   />
                   <Button
                     title="↩ Voltar para pendente"
                     secondary
                     disabled={actionBusy}
-                    onPress={() => handleStatusChange(item.id, 'pending')}
-                  />
-                </>
-              )}
-
-              {item.status === 'bought' && (
-                <>
-                  <Button
-                    title="Lançar como despesa"
-                    disabled={actionBusy}
-                    onPress={() =>
-                      navigation.navigate('Form', {
-                        initialTitle: buildExpenseTitle([item]),
-                      })
-                    }
-                  />
-                  <Button
-                    title="↻ Adicionar à lista novamente"
-                    secondary
-                    disabled={actionBusy}
-                    onPress={() => handleStatusChange(item.id, 'pending')}
+                    onPress={() => void handleStatusChange(item, 'pending')}
                   />
                 </>
               )}
@@ -403,7 +522,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                 title="Excluir item"
                 danger
                 disabled={actionBusy}
-                onPress={() => handleDelete(item.id)}
+                onPress={() => void handleDelete(item.id)}
               />
             </View>
           </View>
