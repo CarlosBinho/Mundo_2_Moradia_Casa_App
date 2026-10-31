@@ -1,3 +1,21 @@
+import { getFrequencyDays, formatTaskFrequency } from '@/services/taskService';
+
+jest.mock('@/config/firebase', () => ({ db: {} }));
+jest.mock('@/services/houseService', () => ({ verifyMembership: jest.fn() }));
+jest.mock('firebase/firestore', () => ({
+  collection: jest.fn(),
+  doc: jest.fn(),
+  getDoc: jest.fn(),
+  getDocs: jest.fn(),
+  setDoc: jest.fn(),
+  updateDoc: jest.fn(),
+  query: jest.fn(),
+  where: jest.fn(),
+  runTransaction: jest.fn(),
+  serverTimestamp: jest.fn(),
+  Timestamp: { fromDate: (d: Date) => d },
+}));
+
 describe('Regras do Módulo de Tarefas e Rodízio (E2.1)', () => {
   function getNextAssignee(
     rotationOrder: string[],
@@ -74,5 +92,18 @@ describe('Regras do Módulo de Tarefas e Rodízio (E2.1)', () => {
 
     expect(isAuthorized('user-emanuel')).toBe(true);
     expect(isAuthorized('user-carlos')).toBe(false);
+  });
+
+  test('Calcula dias e rótulos para frequências diária, semanal, quinzenal, mensal e personalizada', () => {
+    expect(getFrequencyDays('daily')).toBe(1);
+    expect(getFrequencyDays('weekly')).toBe(7);
+    expect(getFrequencyDays('biweekly')).toBe(15);
+    expect(getFrequencyDays('monthly')).toBe(30);
+    expect(getFrequencyDays('custom', 4)).toBe(4);
+
+    expect(formatTaskFrequency('biweekly')).toBe('Quinzenal');
+    expect(formatTaskFrequency('monthly')).toBe('Mensal');
+    expect(formatTaskFrequency('custom', 4)).toBe('A cada 4 dias');
+    expect(formatTaskFrequency('custom', 1)).toBe('Diária');
   });
 });

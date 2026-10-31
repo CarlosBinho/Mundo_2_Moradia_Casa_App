@@ -1,4 +1,4 @@
-export type TaskFrequency = 'daily' | 'weekly';
+export type TaskFrequency = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'custom';
 
 export type OccurrenceStatus = 'pending' | 'completed' | 'overdue';
 
@@ -8,6 +8,8 @@ export interface Task {
   title: string;
   description: string | null;
   frequency: TaskFrequency;
+  /** Intervalo em dias quando frequency === 'custom' */
+  customIntervalDays?: number | null;
   /** IDs dos participantes na ordem do rodízio */
   rotationOrder: string[];
   /** Índice atual no rodízio para próximas ocorrências */

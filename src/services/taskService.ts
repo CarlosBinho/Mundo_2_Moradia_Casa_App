@@ -29,6 +29,7 @@ export interface CreateTaskParams {
   title: string;
   description?: string;
   frequency: TaskFrequency;
+  customIntervalDays?: number | null;
   /** IDs dos participantes na ordem do rodízio */
   rotationOrder: string[];
 }
@@ -39,8 +40,52 @@ export interface UpdateTaskParams {
   title?: string;
   description?: string | null;
   frequency?: TaskFrequency;
+  customIntervalDays?: number | null;
   rotationOrder?: string[];
 }
+
+export const getFrequencyDays = (
+  frequency: TaskFrequency,
+  customIntervalDays?: number | null,
+): number => {
+  switch (frequency) {
+    case 'daily':
+      return 1;
+    case 'weekly':
+      return 7;
+    case 'biweekly':
+      return 15;
+    case 'monthly':
+      return 30;
+    case 'custom':
+      return customIntervalDays && customIntervalDays >= 1 ? Math.floor(customIntervalDays) : 7;
+    default:
+      return 7;
+  }
+};
+
+export const formatTaskFrequency = (
+  frequency: TaskFrequency,
+  customIntervalDays?: number | null,
+): string => {
+  switch (frequency) {
+    case 'daily':
+      return 'Diária';
+    case 'weekly':
+      return 'Semanal';
+    case 'biweekly':
+      return 'Quinzenal';
+    case 'monthly':
+      return 'Mensal';
+    case 'custom': {
+      const days =
+        customIntervalDays && customIntervalDays >= 1 ? Math.floor(customIntervalDays) : 7;
+      return days === 1 ? 'Diária' : `A cada ${days} dias`;
+    }
+    default:
+      return 'Semanal';
+  }
+};
 
 // --- Funções auxiliares ---
 
@@ -91,6 +136,7 @@ const docToTask = (data: Record<string, unknown>): Task => ({
   title: data.title as string,
   description: (data.description as string) || null,
   frequency: data.frequency as TaskFrequency,
+  customIntervalDays: typeof data.customIntervalDays === 'number' ? data.customIntervalDays : null,
   rotationOrder: data.rotationOrder as string[],
   currentRotationIndex: data.currentRotationIndex as number,
   active: data.active as boolean,
@@ -103,7 +149,8 @@ const docToTask = (data: Record<string, unknown>): Task => ({
 // 1. Criar tarefa
 // ============================
 export const createTask = async (params: CreateTaskParams): Promise<Task> => {
-  const { houseId, userId, title, description, frequency, rotationOrder } = params;
+  const { houseId, userId, title, description, frequency, customIntervalDays, rotationOrder } =
+    params;
 
   // Validações
   if (!title || title.trim() === '') {
@@ -117,6 +164,15 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
   }
   if (!rotationOrder || rotationOrder.length === 0) {
     throw new Error('É necessário pelo menos um participante');
+  }
+  if (
+    frequency === 'custom' &&
+    (!customIntervalDays ||
+      !Number.isInteger(customIntervalDays) ||
+      customIntervalDays < 1 ||
+      customIntervalDays > 365)
+  ) {
+    throw new Error('Informe um intervalo válido entre 1 e 365 dias');
   }
 
   // Verificar que o criador e todos os participantes pertencem à casa
@@ -139,6 +195,7 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
       title: title.trim(),
       description: description?.trim() || null,
       frequency,
+      customIntervalDays: frequency === 'custom' ? customIntervalDays! : null,
       rotationOrder,
       currentRotationIndex: 0,
       active: true,
@@ -150,7 +207,7 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
 
     // Gerar primeira ocorrência automaticamente
     const firstOccurrenceRef = doc(collection(db, OCCURRENCES_COLLECTION));
-    const dueDate = frequency === 'daily' ? addDays(now, 1) : addDays(now, 7);
+    const dueDate = addDays(now, getFrequencyDays(frequency, customIntervalDays));
 
     const occurrenceData = {
       id: firstOccurrenceRef.id,
@@ -217,7 +274,8 @@ export const getHouseTasks = async (houseId: string, requestingUserId: string): 
 // 4. Editar tarefa
 // ============================
 export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
-  const { taskId, userId, title, description, frequency, rotationOrder } = params;
+  const { taskId, userId, title, description, frequency, customIntervalDays, rotationOrder } =
+    params;
 
   const taskRef = doc(db, TASKS_COLLECTION, taskId);
   const taskSnap = await getDoc(taskRef);
@@ -250,7 +308,21 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
   const updates: UpdateData<DocumentData> = { updatedAt: serverTimestamp() };
   if (title !== undefined) updates.title = title.trim();
   if (description !== undefined) updates.description = description;
-  if (frequency !== undefined) updates.frequency = frequency;
+  if (frequency !== undefined) {
+    if (
+      frequency === 'custom' &&
+      (!customIntervalDays ||
+        !Number.isInteger(customIntervalDays) ||
+        customIntervalDays < 1 ||
+        customIntervalDays > 365)
+    ) {
+      throw new Error('Informe um intervalo válido entre 1 e 365 dias');
+    }
+    updates.frequency = frequency;
+    updates.customIntervalDays = frequency === 'custom' ? customIntervalDays! : null;
+  } else if (customIntervalDays !== undefined) {
+    updates.customIntervalDays = customIntervalDays;
+  }
 
   if (rotationOrder !== undefined) {
     if (rotationOrder.length === 0) {
@@ -463,11 +535,13 @@ const generateNextOccurrence = async (
   const nextIndex = (currentIndex + 1) % rotationOrder.length;
   const nextAssigneeId = rotationOrder[nextIndex];
   const frequency = (taskData.frequency as TaskFrequency) || 'weekly';
+  const customIntervalDays =
+    typeof taskData.customIntervalDays === 'number' ? taskData.customIntervalDays : null;
 
-  const nextDueDate =
-    frequency === 'daily'
-      ? addDays(currentOccurrenceDueDate, 1)
-      : addDays(currentOccurrenceDueDate, 7);
+  const nextDueDate = addDays(
+    currentOccurrenceDueDate,
+    getFrequencyDays(frequency, customIntervalDays),
+  );
 
   const taskId = taskData.id as string;
   const houseId = taskData.houseId as string;

@@ -32,6 +32,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [frequency, setFrequency] = useState<TaskFrequency>('weekly');
+  const [customDays, setCustomDays] = useState('3');
   const [selectedMembers, setSelectedMembers] = useState<string[]>(members.map((m) => m.userId));
 
   const loadData = useCallback(() => {
@@ -112,6 +113,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
     setTitle('');
     setDescription('');
     setFrequency('weekly');
+    setCustomDays('3');
     setSelectedMembers(members.map((m) => m.userId));
     setCreating(false);
     setEditingTaskId(null);
@@ -125,6 +127,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
     setTitle(task.title);
     setDescription(task.description || '');
     setFrequency(task.frequency);
+    setCustomDays(task.customIntervalDays ? String(task.customIntervalDays) : '3');
     setSelectedMembers(
       task.rotationOrder.length > 0 ? task.rotationOrder : members.map((m) => m.userId),
     );
@@ -141,6 +144,14 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       setError('Selecione pelo menos um participante para o rodízio.');
       return;
     }
+    const parsedDays = frequency === 'custom' ? parseInt(customDays.trim(), 10) : null;
+    if (
+      frequency === 'custom' &&
+      (parsedDays === null || isNaN(parsedDays) || parsedDays < 1 || parsedDays > 365)
+    ) {
+      setError('Informe um intervalo válido entre 1 e 365 dias.');
+      return;
+    }
 
     setActionBusy(true);
     setError(null);
@@ -152,6 +163,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           title: title.trim(),
           description: description.trim() || null,
           frequency,
+          customIntervalDays: parsedDays,
           rotationOrder: selectedMembers,
         });
       } else {
@@ -161,6 +173,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           title: title.trim(),
           description: description.trim() || undefined,
           frequency,
+          customIntervalDays: parsedDays,
           rotationOrder: selectedMembers,
         });
       }
@@ -282,18 +295,33 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           />
 
           <Text style={styles.label}>Frequência da escala</Text>
-          <View style={styles.row}>
-            <Button
-              title="Semanal"
-              secondary={frequency !== 'weekly'}
-              onPress={() => setFrequency('weekly')}
-            />
-            <Button
-              title="Diária"
-              secondary={frequency !== 'daily'}
-              onPress={() => setFrequency('daily')}
-            />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {(
+              [
+                { value: 'daily', label: 'Diária' },
+                { value: 'weekly', label: 'Semanal' },
+                { value: 'biweekly', label: 'Quinzenal' },
+                { value: 'monthly', label: 'Mensal' },
+                { value: 'custom', label: 'Personalizada' },
+              ] as const
+            ).map((opt) => (
+              <Button
+                key={opt.value}
+                title={opt.label}
+                secondary={frequency !== opt.value}
+                onPress={() => setFrequency(opt.value)}
+              />
+            ))}
           </View>
+          {frequency === 'custom' && (
+            <Field
+              label="Repetir a cada quantos dias? (1 a 365)"
+              placeholder="Ex: 3"
+              value={customDays}
+              onChangeText={setCustomDays}
+              keyboardType="number-pad"
+            />
+          )}
 
           <Text style={styles.label}>Ordem do rodízio (participantes)</Text>
           <Text style={styles.sub}>A escala alternará automaticamente entre os selecionados:</Text>
@@ -389,7 +417,7 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                         textTransform: 'uppercase',
                       }}
                     >
-                      {task.frequency === 'daily' ? 'Diária' : 'Semanal'}
+                      {taskService.formatTaskFrequency(task.frequency, task.customIntervalDays)}
                     </Text>
                   </View>
                   {!!task.description && <Text style={styles.sub}>{task.description}</Text>}
