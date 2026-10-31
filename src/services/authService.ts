@@ -137,8 +137,10 @@ export async function updateProfile(uid: string, data: Partial<UserProfile>) {
 export async function deleteAccount(uid: string, password?: string) {
   requireUser(uid);
   const currentUser = auth.currentUser!;
-  let stage = 'auth/reauthenticate';
+  let stage = 'firestore/expenses:checkNoPendingFinancials';
   try {
+    await api('checkNoPendingFinancials');
+    stage = 'auth/reauthenticate';
     if (password !== undefined) {
       if (!password) throw new Error('Informe sua senha para confirmar a exclusão.');
       if (!currentUser.email) throw new Error('E-mail da conta não encontrado.');

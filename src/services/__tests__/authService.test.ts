@@ -99,3 +99,17 @@ test('restaura perfil se exclusão exigir login recente', async () => {
     phone: '11999999999',
   });
 });
+
+test('bloqueia exclusão da conta quando há pendências financeiras na casa', async () => {
+  jest
+    .mocked(api)
+    .mockRejectedValueOnce(
+      new Error(
+        'Você ainda possui despesas pendentes a pagar na casa. Quite suas pendências antes de continuar.',
+      ),
+    );
+  await expect(deleteAccount('existing-user')).rejects.toThrow(
+    'Você ainda possui despesas pendentes a pagar na casa.',
+  );
+  expect(deleteUser).not.toHaveBeenCalled();
+});

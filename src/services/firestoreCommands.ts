@@ -38,6 +38,39 @@ async function read(name: string, id: string) {
   ensure(snap.exists(), 'Registro não encontrado.');
   return snap.data()!;
 }
+async function ensureNoPendingFinancials(houseId: string, userId: string) {
+  const [expenseRows, splitRows] = await Promise.all([
+    list('expenses', 'houseId', houseId),
+    list('expense_splits', 'houseId', houseId),
+  ]);
+  const activeExpenses = new Map<string, DocumentData>();
+  for (const row of expenseRows) {
+    const e = row.data();
+    if (!e.deleted && !e.editing) {
+      activeExpenses.set(e.id as string, e);
+    }
+  }
+  let owingCents = 0;
+  let receivableCents = 0;
+  for (const row of splitRows) {
+    const s = row.data();
+    if (s.active === false) continue;
+    const exp = activeExpenses.get(s.expenseId as string);
+    if (!exp) continue;
+    const left = Math.max(0, (s.amountCents || 0) - (s.paidCents || 0));
+    if (left <= 0) continue;
+    if (s.memberId === userId) owingCents += left;
+    if (exp.recipientId === userId && s.memberId !== userId) receivableCents += left;
+  }
+  ensure(
+    owingCents === 0 && receivableCents === 0,
+    owingCents > 0 && receivableCents > 0
+      ? 'Você possui valores pendentes a pagar e a receber na casa. Regularize todas as pendências financeiras antes de continuar.'
+      : owingCents > 0
+        ? 'Você ainda possui despesas pendentes a pagar na casa. Quite suas pendências antes de continuar.'
+        : 'Você ainda possui valores pendentes a receber na casa. Regularize os recebimentos antes de continuar.',
+  );
+}
 function validateExpense(data: DocumentData, members: string[]) {
   ensure(
     typeof data.title === 'string' &&
@@ -131,9 +164,22 @@ export async function firestoreCommand(
     );
   }
   if (operation === 'house') return read('houses', data.houseId);
+  if (operation === 'checkNoPendingFinancials') {
+    const lock = await getDoc(ref('user_houses', userId));
+    if (lock.exists()) {
+      await ensureNoPendingFinancials(lock.data().houseId as string, userId);
+      return null;
+    }
+    const old = await list('memberships', 'userId', userId);
+    for (const m of old) {
+      await ensureNoPendingFinancials(m.data().houseId as string, userId);
+    }
+    return null;
+  }
   if (operation === 'leaveHouse') {
     const houseId = String(data.houseId || '');
     ensure(houseId.length > 0, 'Casa inválida.');
+    await ensureNoPendingFinancials(houseId, userId);
     const taskDocs = await list('tasks', 'houseId', houseId);
     for (const taskDoc of taskDocs) {
       const t = taskDoc.data();
