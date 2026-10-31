@@ -8,7 +8,7 @@ import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, Busy, ErrorText, Field, Page, ThemeSelector, useTheme } from '@/ui/kit';
 import { getMemberBalance } from '@/services/expenseService';
-import { leaveHouse, voteDeleteHouse } from '@/services/houseService';
+import { leaveHouse, updateHouseName, voteDeleteHouse } from '@/services/houseService';
 import { getCurrentOccurrences } from '@/services/taskService';
 import { getHouseShoppingItems } from '@/services/shoppingService';
 import { MemberBalance } from '@/types/expense';
@@ -162,7 +162,11 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const { styles, colors } = useTheme();
   const { house, members, refresh } = useSession();
   const { user, signOut, updateProfile, deleteAccount } = useAuth();
+  const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [phone, setPhone] = useState(user?.phone || '');
+  const [houseName, setHouseName] = useState(house.name);
+  const [editingHouseName, setEditingHouseName] = useState(false);
+  const [savingHouseName, setSavingHouseName] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -196,15 +200,42 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
 
   async function save() {
     if (busy) return;
+    if (!displayName.trim() || displayName.trim().length > 80) {
+      setError('Informe seu nome (até 80 caracteres).');
+      return;
+    }
     setBusy(true);
     setError(null);
+    setNotice('');
     try {
-      await updateProfile({ phone: phone || null });
-      setNotice('Contato atualizado com sucesso.');
+      await updateProfile({ displayName: displayName.trim(), phone: phone || null });
+      await refresh();
+      setNotice('Seus dados foram atualizados com sucesso.');
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSaveHouseName() {
+    if (savingHouseName || !user) return;
+    if (!houseName.trim() || houseName.trim().length > 50) {
+      setError('Informe o nome da casa (até 50 caracteres).');
+      return;
+    }
+    setSavingHouseName(true);
+    setError(null);
+    setNotice('');
+    try {
+      await updateHouseName(house.id, houseName.trim(), user.uid);
+      setEditingHouseName(false);
+      await refresh();
+      setNotice('Nome da casa atualizado com sucesso.');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSavingHouseName(false);
     }
   }
 
@@ -295,6 +326,41 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
               .catch(() => setError('Não foi possível copiar o código.'))
           }
         />
+        {!editingHouseName ? (
+          <Button
+            title="Editar nome da casa"
+            secondary
+            onPress={() => {
+              setHouseName(house.name);
+              setError(null);
+              setEditingHouseName(true);
+            }}
+          />
+        ) : (
+          <View style={{ gap: 8, marginTop: 4 }}>
+            <Field
+              label="Nome da casa"
+              value={houseName}
+              maxLength={50}
+              onChangeText={setHouseName}
+            />
+            <Button
+              title={savingHouseName ? 'Salvando...' : 'Salvar nome da casa'}
+              disabled={savingHouseName}
+              onPress={() => void handleSaveHouseName()}
+            />
+            <Button
+              title="Cancelar"
+              secondary
+              disabled={savingHouseName}
+              onPress={() => {
+                setEditingHouseName(false);
+                setHouseName(house.name);
+                setError(null);
+              }}
+            />
+          </View>
+        )}
       </View>
 
       <Text style={styles.heading}>Moradores da Casa</Text>
@@ -331,7 +397,15 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         );
       })}
 
-      <View style={{ marginTop: 16 }}>
+      <View style={{ marginTop: 16, gap: 12 }}>
+        <Text style={styles.heading}>Meus Dados</Text>
+        <Field
+          label="Seu nome"
+          placeholder="Como os moradores verão você"
+          value={displayName}
+          maxLength={80}
+          onChangeText={setDisplayName}
+        />
         <Field
           label="Seu telefone com DDD (somente números)"
           placeholder="Ex: 81987654321"
@@ -340,7 +414,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           keyboardType="phone-pad"
         />
         <Button
-          title={busy ? 'Salvando contato...' : 'Salvar meu contato'}
+          title={busy ? 'Salvando dados...' : 'Salvar meus dados'}
           disabled={busy}
           onPress={() => void save()}
         />

@@ -45,8 +45,10 @@ service cloud.firestore {
     && request.resource.data.inviteCode.matches('^[A-Z2-9]{6}$') && request.resource.data.createdAt == request.time
     && memberAfter(request.auth.uid,id)
     && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == id;
-   allow update: if member(id) && changedOnly(['deleteApprovals'])
-    && request.resource.data.deleteApprovals is list;
+   allow update: if member(id) && (
+    (changedOnly(['deleteApprovals']) && request.resource.data.deleteApprovals is list)
+    || (changedOnly(['name']) && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50)
+   );
    allow delete: if member(id);
   }
   match /house_invites/{code} {

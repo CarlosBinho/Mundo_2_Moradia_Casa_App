@@ -164,6 +164,14 @@ export async function firestoreCommand(
     );
   }
   if (operation === 'house') return read('houses', data.houseId);
+  if (operation === 'updateHouse') {
+    const houseId = String(data.houseId || '');
+    const name = String(data.name || '').trim();
+    ensure(houseId.length > 0, 'Casa inválida.');
+    ensure(name.length > 0 && name.length <= 50, 'Nome da casa obrigatório (até 50 caracteres).');
+    await updateDoc(ref('houses', houseId), { name });
+    return read('houses', houseId);
+  }
   if (operation === 'checkNoPendingFinancials') {
     const lock = await getDoc(ref('user_houses', userId));
     if (lock.exists()) {

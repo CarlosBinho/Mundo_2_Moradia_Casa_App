@@ -34,6 +34,10 @@ export async function getHouseById(houseId: string, uid: string): Promise<House 
   requireUser(uid);
   return houseDate(await api('house', { houseId }));
 }
+export async function updateHouseName(houseId: string, name: string, uid: string): Promise<House> {
+  requireUser(uid);
+  return houseDate(await api('updateHouse', { houseId, name }));
+}
 export async function getUserMembership(uid: string): Promise<HouseMembership | null> {
   const h = await getUserHouse(uid);
   if (!h) return null;
