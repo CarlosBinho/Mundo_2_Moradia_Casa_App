@@ -347,12 +347,24 @@ export const getCurrentOccurrences = async (
     throw new Error('Você não tem permissão para acessar esta tarefa');
   }
 
-  const occQuery = query(collection(db, OCCURRENCES_COLLECTION), where('houseId', '==', houseId));
+  const [occSnapshot, tasksSnapshot] = await Promise.all([
+    getDocs(query(collection(db, OCCURRENCES_COLLECTION), where('houseId', '==', houseId))),
+    getDocs(query(collection(db, TASKS_COLLECTION), where('houseId', '==', houseId))),
+  ]);
 
-  const snapshot = await getDocs(occQuery);
-  return snapshot.docs
+  const activeTaskIds = new Set(
+    tasksSnapshot.docs
+      .map((d) => d.data())
+      .filter((t) => t.active !== false)
+      .map((t) => t.id as string),
+  );
+
+  return occSnapshot.docs
     .map((d) => docToOccurrence(d.data()))
-    .filter((occ) => occ.status === 'pending' || occ.status === 'overdue')
+    .filter(
+      (occ) =>
+        activeTaskIds.has(occ.taskId) && (occ.status === 'pending' || occ.status === 'overdue'),
+    )
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 };
 

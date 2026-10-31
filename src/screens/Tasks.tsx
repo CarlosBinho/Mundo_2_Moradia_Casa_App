@@ -24,6 +24,8 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
 
   // Form state
@@ -106,7 +108,30 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
     }
   }
 
-  async function handleCreateTask() {
+  function resetForm() {
+    setTitle('');
+    setDescription('');
+    setFrequency('weekly');
+    setSelectedMembers(members.map((m) => m.userId));
+    setCreating(false);
+    setEditingTaskId(null);
+    setError(null);
+  }
+
+  function startEditTask(task: Task) {
+    setError(null);
+    setConfirmDeactivateId(null);
+    setEditingTaskId(task.id);
+    setTitle(task.title);
+    setDescription(task.description || '');
+    setFrequency(task.frequency);
+    setSelectedMembers(
+      task.rotationOrder.length > 0 ? task.rotationOrder : members.map((m) => m.userId),
+    );
+    setCreating(true);
+  }
+
+  async function handleSaveTask() {
     if (actionBusy) return;
     if (!title.trim()) {
       setError('Título da tarefa é obrigatório.');
@@ -120,17 +145,44 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
     setActionBusy(true);
     setError(null);
     try {
-      await taskService.createTask({
-        houseId: house.id,
-        userId: user!.uid,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        frequency,
-        rotationOrder: selectedMembers,
-      });
-      setTitle('');
-      setDescription('');
-      setCreating(false);
+      if (editingTaskId) {
+        await taskService.updateTask({
+          taskId: editingTaskId,
+          userId: user!.uid,
+          title: title.trim(),
+          description: description.trim() || null,
+          frequency,
+          rotationOrder: selectedMembers,
+        });
+      } else {
+        await taskService.createTask({
+          houseId: house.id,
+          userId: user!.uid,
+          title: title.trim(),
+          description: description.trim() || undefined,
+          frequency,
+          rotationOrder: selectedMembers,
+        });
+      }
+      resetForm();
+      setRevision((v) => v + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleDeactivateTask(taskId: string) {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      await taskService.deactivateTask(taskId, user!.uid);
+      setConfirmDeactivateId(null);
+      if (editingTaskId === taskId) {
+        resetForm();
+      }
       setRevision((v) => v + 1);
     } catch (e) {
       setError((e as Error).message);
@@ -209,13 +261,13 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           title="+ Nova tarefa"
           secondary
           onPress={() => {
-            setError(null);
+            resetForm();
             setCreating(true);
           }}
         />
       ) : (
         <View style={[styles.card, { borderColor: colors.primary }]}>
-          <Text style={styles.heading}>Nova Tarefa</Text>
+          <Text style={styles.heading}>{editingTaskId ? 'Editar Tarefa' : 'Nova Tarefa'}</Text>
           <Field
             label="Título da tarefa"
             placeholder="Ex: Lavar a louça, Tirar o lixo"
@@ -291,16 +343,22 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           })}
 
           <Button
-            title={actionBusy ? 'Salvando...' : 'Criar tarefa com rodízio'}
+            title={
+              actionBusy
+                ? 'Salvando...'
+                : editingTaskId
+                  ? 'Salvar alterações'
+                  : 'Criar tarefa com rodízio'
+            }
             disabled={actionBusy}
-            onPress={handleCreateTask}
+            onPress={() => void handleSaveTask()}
           />
           <Button
             title="Cancelar"
             secondary
+            disabled={actionBusy}
             onPress={() => {
-              setCreating(false);
-              setError(null);
+              resetForm();
             }}
           />
         </View>
@@ -317,28 +375,74 @@ export function TasksScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
               <Text style={styles.sub}>Nenhuma tarefa ativa cadastrada no momento.</Text>
             </View>
           ) : (
-            tasks.map((task) => (
-              <View key={task.id} style={styles.card}>
-                <View style={styles.row}>
-                  <Text style={styles.heading}>{task.title}</Text>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: '600',
-                      color: colors.primary,
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    {task.frequency === 'daily' ? 'Diária' : 'Semanal'}
+            tasks.map((task) => {
+              const isConfirmingDeactivate = confirmDeactivateId === task.id;
+              return (
+                <View key={task.id} style={styles.card}>
+                  <View style={styles.row}>
+                    <Text style={[styles.heading, { flex: 1 }]}>{task.title}</Text>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '600',
+                        color: colors.primary,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {task.frequency === 'daily' ? 'Diária' : 'Semanal'}
+                    </Text>
+                  </View>
+                  {!!task.description && <Text style={styles.sub}>{task.description}</Text>}
+                  <Text style={styles.sub}>
+                    Rodízio: {task.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
                   </Text>
+                  <Text style={styles.sub}>Próximo na fila: {getNextPerson(task)}</Text>
+
+                  {!isConfirmingDeactivate ? (
+                    <View style={[styles.row, { marginTop: 4 }]}>
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          title="Editar"
+                          secondary
+                          disabled={actionBusy}
+                          onPress={() => startEditTask(task)}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          title="Desativar"
+                          secondary
+                          disabled={actionBusy}
+                          onPress={() => {
+                            setError(null);
+                            setConfirmDeactivateId(task.id);
+                          }}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={[styles.card, { borderColor: colors.danger, marginTop: 8 }]}>
+                      <Text style={styles.heading}>Desativar &ldquo;{task.title}&rdquo;?</Text>
+                      <Text style={styles.sub}>
+                        Esta tarefa sairá da lista de tarefas ativas e não gerará novas escalas.
+                      </Text>
+                      <Button
+                        title={actionBusy ? 'Desativando...' : 'Sim, desativar tarefa'}
+                        danger
+                        disabled={actionBusy}
+                        onPress={() => void handleDeactivateTask(task.id)}
+                      />
+                      <Button
+                        title="Cancelar"
+                        secondary
+                        disabled={actionBusy}
+                        onPress={() => setConfirmDeactivateId(null)}
+                      />
+                    </View>
+                  )}
                 </View>
-                {!!task.description && <Text style={styles.sub}>{task.description}</Text>}
-                <Text style={styles.sub}>
-                  Rodízio: {task.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
-                </Text>
-                <Text style={styles.sub}>Próximo na fila: {getNextPerson(task)}</Text>
-              </View>
-            ))
+              );
+            })
           )}
         </>
       ) : (
