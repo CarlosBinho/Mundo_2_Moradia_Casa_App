@@ -36,7 +36,7 @@ Aplicativo React Native (Expo SDK 57) para organizar a rotina e as finanças de 
 - Detecção de ocorrências atrasadas, visualização de **Detalhes da Ocorrência** e **Histórico Mensal** (`‹ Mês Ano ›`) diferenciando concluídas, pendentes e atrasadas.
 
 ### 4. Lista de Compras Compartilhada em Tempo Real
-- Adição de itens com nome, quantidade, observação opcional e prevenção de duplicidade por `requestId`.
+- Adição e edição de itens (nome, quantidade e observação opcional) com prevenção de duplicidade por `requestId` e controle de versão (`expectedVersion`).
 - Sincronização em tempo real via Firestore (`onSnapshot`) entre os moradores da casa.
 - Transição atômica e com controle de versão entre **A comprar** (`pending`), **No carrinho** (`in_cart`) e **Comprados** (`bought`).
 - **Histórico de compras por mês** baseado na data da compra (`boughtAt`), preservando o registro de compras anteriores mesmo quando o item volta para a lista ativa.
@@ -88,7 +88,7 @@ npm run test:integration
 
 Estado atual da validação automatizada:
 - **TypeScript (`tsc --noEmit`) e ESLint (`npm run lint`) aprovados sem erros.**
-- **7 suítes e 70 testes unitários do aplicativo aprovados** (cobrindo entrada/navegação, autenticação/exclusão de conta, cálculos financeiros, tarefas/rodízio/histórico mensal, compras/histórico/idempotência, notificações/lembretes e configuração de host).
+- **7 suítes e 71 testes unitários do aplicativo aprovados** (cobrindo entrada/navegação, autenticação/exclusão de conta, cálculos financeiros, tarefas/rodízio/histórico mensal, compras/edição/histórico/idempotência, notificações/lembretes e configuração de host).
 
 ## Firebase local e publicação
 

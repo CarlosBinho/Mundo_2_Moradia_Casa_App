@@ -2,9 +2,10 @@ import { ShoppingItem, ShoppingItemStatus } from '@/types/shopping';
 import {
   addShoppingItem,
   filterShoppingHistoryByMonth,
+  updateShoppingItem,
   updateShoppingItemStatus,
 } from '@/services/shoppingService';
-import { getDoc, runTransaction, setDoc } from 'firebase/firestore';
+import { getDoc, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { verifyMembership } from '@/services/houseService';
 
 jest.mock('@/config/firebase', () => ({ db: {} }));
@@ -215,5 +216,50 @@ describe('Regras do Módulo de Compras Compartilhadas (E2.4)', () => {
 
     expect(item.id).toBe('user-1_req-123');
     expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  test('Edita nome, quantidade e observação do item com controle de versão', async () => {
+    jest.mocked(verifyMembership).mockResolvedValue(true);
+    let storedData: Record<string, unknown> = {
+      id: 'item-edit-1',
+      houseId: 'house-1',
+      name: 'Café',
+      quantity: 1,
+      notes: null,
+      status: 'pending',
+      addedBy: 'user-1',
+      addedAt: new Date(2026, 9, 10, 10, 0),
+      lastChangedBy: 'user-1',
+      lastChangedAt: new Date(2026, 9, 10, 10, 0),
+      boughtAt: null,
+      version: 1,
+    };
+
+    jest.mocked(getDoc).mockImplementation(
+      async () =>
+        ({
+          exists: () => true,
+          data: () => storedData,
+        }) as never,
+    );
+
+    jest.mocked(updateDoc).mockImplementation(async (_ref, updates) => {
+      storedData = { ...storedData, ...(updates as unknown as Record<string, unknown>) };
+    });
+
+    const edited = await updateShoppingItem({
+      itemId: 'item-edit-1',
+      userId: 'user-2',
+      name: 'Café torrado 500g',
+      quantity: 3,
+      notes: 'Extraforte',
+      expectedVersion: 1,
+    });
+
+    expect(edited.name).toBe('Café torrado 500g');
+    expect(edited.quantity).toBe(3);
+    expect(edited.notes).toBe('Extraforte');
+    expect(edited.lastChangedBy).toBe('user-2');
+    expect(edited.version).toBe(2);
   });
 });

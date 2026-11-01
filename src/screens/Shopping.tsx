@@ -35,6 +35,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
   const [quantity, setQuantity] = useState('1');
   const [notes, setNotes] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const addRequestId = useRef(newRequestId());
 
   useEffect(() => {
@@ -88,10 +89,28 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     return found?.displayName || 'Morador';
   }
 
-  async function handleAddItem() {
+  function resetForm() {
+    setName('');
+    setQuantity('1');
+    setNotes('');
+    setEditingItem(null);
+    setShowAddForm(false);
+    setError(null);
+  }
+
+  function startEditItem(item: ShoppingItem) {
+    setError(null);
+    setEditingItem(item);
+    setName(item.name);
+    setQuantity(String(item.quantity));
+    setNotes(item.notes || '');
+    setShowAddForm(true);
+  }
+
+  async function handleSaveItem() {
     if (actionBusy) return;
     if (!name.trim()) {
-      setError('Informe o nome do item para adicionar.');
+      setError('Informe o nome do item.');
       return;
     }
 
@@ -104,19 +123,27 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     setActionBusy(true);
     setError(null);
     try {
-      await shoppingService.addShoppingItem({
-        houseId: house.id,
-        userId: user!.uid,
-        name: name.trim(),
-        quantity: qty,
-        notes: notes.trim() || undefined,
-        requestId: addRequestId.current,
-      });
-      addRequestId.current = newRequestId();
-      setName('');
-      setQuantity('1');
-      setNotes('');
-      setShowAddForm(false);
+      if (editingItem) {
+        await shoppingService.updateShoppingItem({
+          itemId: editingItem.id,
+          userId: user!.uid,
+          name: name.trim(),
+          quantity: qty,
+          notes: notes.trim() || null,
+          expectedVersion: editingItem.version,
+        });
+      } else {
+        await shoppingService.addShoppingItem({
+          houseId: house.id,
+          userId: user!.uid,
+          name: name.trim(),
+          quantity: qty,
+          notes: notes.trim() || undefined,
+          requestId: addRequestId.current,
+        });
+        addRequestId.current = newRequestId();
+      }
+      resetForm();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -285,20 +312,22 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
         </View>
       )}
 
-      {/* Adicionar item */}
+      {/* Adicionar ou Editar item */}
       {!showAddForm ? (
         <Button
           title="+ Adicionar item à lista"
           secondary
           onPress={() => {
-            setError(null);
+            resetForm();
             addRequestId.current = newRequestId();
             setShowAddForm(true);
           }}
         />
       ) : (
         <View style={[styles.card, { borderColor: colors.primary }]}>
-          <Text style={styles.heading}>Novo Item de Compra</Text>
+          <Text style={styles.heading}>
+            {editingItem ? 'Editar Item de Compra' : 'Novo Item de Compra'}
+          </Text>
           <Field
             label="Nome do produto"
             placeholder="Ex: Detergente, Café em pó"
@@ -329,16 +358,22 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
           />
 
           <Button
-            title={actionBusy ? 'Adicionando...' : 'Confirmar e adicionar'}
+            title={
+              actionBusy
+                ? 'Salvando...'
+                : editingItem
+                  ? 'Salvar alterações'
+                  : 'Confirmar e adicionar'
+            }
             disabled={actionBusy}
-            onPress={() => void handleAddItem()}
+            onPress={() => void handleSaveItem()}
           />
           <Button
             title="Cancelar"
             secondary
+            disabled={actionBusy}
             onPress={() => {
-              setShowAddForm(false);
-              setError(null);
+              resetForm();
             }}
           />
         </View>
@@ -517,6 +552,13 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                   />
                 </>
               )}
+
+              <Button
+                title="Editar item"
+                secondary
+                disabled={actionBusy}
+                onPress={() => startEditItem(item)}
+              />
 
               <Button
                 title="Excluir item"
