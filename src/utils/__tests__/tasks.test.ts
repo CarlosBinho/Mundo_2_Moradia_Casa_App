@@ -1,6 +1,7 @@
 import {
   getFrequencyDays,
   formatTaskFrequency,
+  computeRotationAfterMemberRemoval,
   getHouseOccurrencesByMonth,
   getOccurrenceById,
 } from '@/services/taskService';
@@ -183,5 +184,34 @@ describe('Regras do Módulo de Tarefas e Rodízio (E2.1)', () => {
     expect(detail).not.toBeNull();
     expect(detail?.id).toBe('occ-detail');
     expect(detail?.assigneeId).toBe('user-1');
+  });
+
+  test('Remove automaticamente morador que saiu da casa da fila de rodízio reatribuindo ocorrências sem pular ninguém', () => {
+    // Caso 1: Morador que saiu estava antes do responsável atual -> mantém o mesmo responsável atual ajustando o índice
+    const caseBefore = computeRotationAfterMemberRemoval(['ana', 'bruno', 'carlos'], 1, 'ana');
+    expect(caseBefore.active).toBe(true);
+    expect(caseBefore.rotationOrder).toEqual(['bruno', 'carlos']);
+    expect(caseBefore.currentRotationIndex).toBe(0);
+    expect(caseBefore.reassignedAssigneeId).toBe('bruno');
+
+    // Caso 2: Morador que saiu era o responsável da vez -> passa a vez para o próximo da fila
+    const caseCurrent = computeRotationAfterMemberRemoval(['ana', 'bruno', 'carlos'], 1, 'bruno');
+    expect(caseCurrent.active).toBe(true);
+    expect(caseCurrent.rotationOrder).toEqual(['ana', 'carlos']);
+    expect(caseCurrent.currentRotationIndex).toBe(1);
+    expect(caseCurrent.reassignedAssigneeId).toBe('carlos');
+
+    // Caso 3: Morador que saiu era o último da fila e estava na vez -> volta para o primeiro (índice 0)
+    const caseLast = computeRotationAfterMemberRemoval(['ana', 'bruno', 'carlos'], 2, 'carlos');
+    expect(caseLast.active).toBe(true);
+    expect(caseLast.rotationOrder).toEqual(['ana', 'bruno']);
+    expect(caseLast.currentRotationIndex).toBe(0);
+    expect(caseLast.reassignedAssigneeId).toBe('ana');
+
+    // Caso 4: Único participante da tarefa saiu da casa -> desativa a tarefa automaticamente
+    const caseOnlyOne = computeRotationAfterMemberRemoval(['ana'], 0, 'ana');
+    expect(caseOnlyOne.active).toBe(false);
+    expect(caseOnlyOne.rotationOrder).toEqual([]);
+    expect(caseOnlyOne.reassignedAssigneeId).toBeNull();
   });
 });

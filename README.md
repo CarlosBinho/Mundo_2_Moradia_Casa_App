@@ -31,7 +31,7 @@ Aplicativo React Native (Expo SDK 57) para organizar a rotina e as finanças de 
 ### 3. Tarefas Domésticas e Rodízio
 - Criar, editar e desativar tarefas domésticas preservando o histórico de ocorrências passadas.
 - Periodicidades **Diária**, **Semanal**, **Quinzenal**, **Mensal** e **Personalizada** (a cada $N$ dias).
-- Seleção de participantes e ordenação da fila do rodízio (`↑` / `↓`).
+- Seleção de participantes e ordenação da fila do rodízio (`↑` / `↓`), removendo automaticamente da escala (e reatribuindo ocorrências pendentes) moradores que saírem da casa.
 - Marcação de conclusão pelo responsável da vez, gerando automaticamente a próxima ocorrência para o próximo morador da fila.
 - Detecção de ocorrências atrasadas, visualização de **Detalhes da Ocorrência** e **Histórico Mensal** (`‹ Mês Ano ›`) diferenciando concluídas, pendentes e atrasadas.
 
@@ -88,7 +88,7 @@ npm run test:integration
 
 Estado atual da validação automatizada:
 - **TypeScript (`tsc --noEmit`) e ESLint (`npm run lint`) aprovados sem erros.**
-- **7 suítes e 71 testes unitários do aplicativo aprovados** (cobrindo entrada/navegação, autenticação/exclusão de conta, cálculos financeiros, tarefas/rodízio/histórico mensal, compras/edição/histórico/idempotência, notificações/lembretes e configuração de host).
+- **7 suítes e 72 testes unitários do aplicativo aprovados** (cobrindo entrada/navegação, autenticação/exclusão de conta, cálculos financeiros, tarefas/rodízio/histórico mensal, compras/edição/histórico/idempotência, notificações/lembretes e configuração de host).
 
 ## Firebase local e publicação
 

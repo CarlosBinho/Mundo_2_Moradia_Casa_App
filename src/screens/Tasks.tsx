@@ -43,13 +43,18 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
   const [revision, setRevision] = useState(0);
 
   const tasks = allTasks.filter((t) => t.active);
+  const activeMembers = members.filter(
+    (m) => m.activeAccount !== false && m.displayName !== 'Conta excluída',
+  );
 
   // Form state
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [frequency, setFrequency] = useState<TaskFrequency>('weekly');
   const [customDays, setCustomDays] = useState('3');
-  const [selectedMembers, setSelectedMembers] = useState<string[]>(members.map((m) => m.userId));
+  const [selectedMembers, setSelectedMembers] = useState<string[]>(
+    activeMembers.map((m) => m.userId),
+  );
 
   useEffect(() => {
     if (route.params?.highlightOccurrenceId) {
@@ -218,7 +223,7 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     setDescription('');
     setFrequency('weekly');
     setCustomDays('3');
-    setSelectedMembers(members.map((m) => m.userId));
+    setSelectedMembers(activeMembers.map((m) => m.userId));
     setCreating(false);
     setEditingTaskId(null);
     setError(null);
@@ -232,8 +237,11 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     setDescription(task.description || '');
     setFrequency(task.frequency);
     setCustomDays(task.customIntervalDays ? String(task.customIntervalDays) : '3');
+    const validRotation = task.rotationOrder.filter((uid) =>
+      activeMembers.some((m) => m.userId === uid),
+    );
     setSelectedMembers(
-      task.rotationOrder.length > 0 ? task.rotationOrder : members.map((m) => m.userId),
+      validRotation.length > 0 ? validRotation : activeMembers.map((m) => m.userId),
     );
     setCreating(true);
   }
@@ -506,7 +514,7 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
           <Text style={styles.sub}>
             Selecione quem participa e ajuste a ordem da fila com as setas ↑ ↓:
           </Text>
-          {members.map((m) => {
+          {activeMembers.map((m) => {
             const orderIdx = selectedMembers.indexOf(m.userId);
             const isSelected = orderIdx !== -1;
             return (

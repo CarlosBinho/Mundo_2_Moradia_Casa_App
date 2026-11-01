@@ -87,6 +87,64 @@ export const formatTaskFrequency = (
   }
 };
 
+export interface RotationRemovalResult {
+  rotationOrder: string[];
+  currentRotationIndex: number;
+  active: boolean;
+  reassignedAssigneeId: string | null;
+}
+
+/**
+ * Calcula a nova fila de rodízio, o novo índice atual e o novo responsável
+ * quando um morador sai da casa, sem pular nenhum participante.
+ */
+export const computeRotationAfterMemberRemoval = (
+  rotationOrder: string[],
+  currentRotationIndex: number,
+  removedUserId: string,
+): RotationRemovalResult => {
+  const safeCurrentIdx =
+    rotationOrder.length > 0
+      ? Math.max(0, Math.min(currentRotationIndex, rotationOrder.length - 1))
+      : 0;
+  const removedIdx = rotationOrder.indexOf(removedUserId);
+
+  if (removedIdx === -1) {
+    return {
+      rotationOrder,
+      currentRotationIndex: safeCurrentIdx,
+      active: rotationOrder.length > 0,
+      reassignedAssigneeId: rotationOrder.length > 0 ? rotationOrder[safeCurrentIdx] : null,
+    };
+  }
+
+  const nextRotation = rotationOrder.filter((id) => id !== removedUserId);
+  if (nextRotation.length === 0) {
+    return {
+      rotationOrder: [],
+      currentRotationIndex: 0,
+      active: false,
+      reassignedAssigneeId: null,
+    };
+  }
+
+  let nextIdx: number;
+  if (removedIdx < safeCurrentIdx) {
+    nextIdx = safeCurrentIdx - 1;
+  } else if (removedIdx === safeCurrentIdx) {
+    nextIdx = removedIdx % nextRotation.length;
+  } else {
+    nextIdx = safeCurrentIdx;
+  }
+
+  return {
+    rotationOrder: nextRotation,
+    currentRotationIndex: nextIdx,
+    active: true,
+    reassignedAssigneeId: nextRotation[nextIdx],
+  };
+};
+
 // --- Funções auxiliares ---
 
 /** Converte Timestamp do Firestore para Date */

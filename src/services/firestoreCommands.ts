@@ -188,21 +188,55 @@ export async function firestoreCommand(
     const houseId = String(data.houseId || '');
     ensure(houseId.length > 0, 'Casa inválida.');
     await ensureNoPendingFinancials(houseId, userId);
-    const taskDocs = await list('tasks', 'houseId', houseId);
+    const [taskDocs, occDocs] = await Promise.all([
+      list('tasks', 'houseId', houseId),
+      list('task_occurrences', 'houseId', houseId),
+    ]);
     for (const taskDoc of taskDocs) {
       const t = taskDoc.data();
       if (t.active && Array.isArray(t.rotationOrder) && t.rotationOrder.includes(userId)) {
-        const nextRotation = t.rotationOrder.filter((id: string) => id !== userId);
+        const currentOrder = t.rotationOrder as string[];
+        const currentIdx =
+          typeof t.currentRotationIndex === 'number'
+            ? Math.max(0, Math.min(t.currentRotationIndex, currentOrder.length - 1))
+            : 0;
+        const removedIdx = currentOrder.indexOf(userId);
+        const nextRotation = currentOrder.filter((id: string) => id !== userId);
+
         if (nextRotation.length === 0) {
-          await updateDoc(taskDoc.ref, { active: false, updatedAt: serverTimestamp() });
-        } else {
-          const currentIdx =
-            typeof t.currentRotationIndex === 'number' ? t.currentRotationIndex : 0;
           await updateDoc(taskDoc.ref, {
-            rotationOrder: nextRotation,
-            currentRotationIndex: Math.min(currentIdx, nextRotation.length - 1),
+            active: false,
+            rotationOrder: [],
+            currentRotationIndex: 0,
             updatedAt: serverTimestamp(),
           });
+        } else {
+          let nextIdx: number;
+          if (removedIdx < currentIdx) {
+            nextIdx = currentIdx - 1;
+          } else if (removedIdx === currentIdx) {
+            nextIdx = removedIdx % nextRotation.length;
+          } else {
+            nextIdx = currentIdx;
+          }
+
+          await updateDoc(taskDoc.ref, {
+            rotationOrder: nextRotation,
+            currentRotationIndex: nextIdx,
+            updatedAt: serverTimestamp(),
+          });
+
+          const nextAssigneeId = nextRotation[nextIdx];
+          for (const occDoc of occDocs) {
+            const occ = occDoc.data();
+            if (
+              occ.taskId === taskDoc.id &&
+              occ.assigneeId === userId &&
+              (occ.status === 'pending' || occ.status === 'overdue')
+            ) {
+              await updateDoc(occDoc.ref, { assigneeId: nextAssigneeId });
+            }
+          }
         }
       }
     }
