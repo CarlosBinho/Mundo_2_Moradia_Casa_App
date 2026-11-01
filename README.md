@@ -1,8 +1,8 @@
 # Moradia — aplicativo de moradia compartilhada
 
-Aplicativo React Native (Expo SDK 57) para organizar a rotina e as finanças de uma casa compartilhada. Contempla a **Primeira Entrega** (autenticação, grupo da casa e controle financeiro) e a **Segunda Entrega** (tarefas domésticas com rodízio, lista de compras em tempo real, notificações/lembretes e estabilização).
+Aplicativo React Native (Expo SDK 58) para organizar a rotina e as finanças de uma casa compartilhada. Contempla a **Primeira Entrega** (autenticação, grupo da casa e controle financeiro) e a **Segunda Entrega** (tarefas domésticas com rodízio, lista de compras em tempo real, notificações/lembretes e estabilização).
 
-**Versão atual: Expo SDK 57.** Use Expo Go compatível com SDK 57. Não instale o cliente antigo do SDK 52.
+**Versão atual: Expo SDK 58.** Use Expo Go compatível com SDK 58. Não instale o cliente antigo do SDK 52.
 
 - [Resumo e roteiro da Segunda Entrega](docs/SEGUNDA-ENTREGA.md)
 - [O que foi implementado na Primeira Entrega](LEIA-ME-PRIMEIRA-ENTREGA.md)
@@ -51,15 +51,15 @@ Aplicativo React Native (Expo SDK 57) para organizar a rotina e as finanças de 
 
 | Componente | Versão / uso |
 |---|---|
-| Expo | SDK 57 — pacote 57.0.26 |
-| React / React DOM | 19.2.3 |
-| React Native | 0.86.3 |
+| Expo | SDK 58 — pacote ~58.0.0 |
+| React / React DOM | 19.3.0 |
+| React Native | 0.88.1 |
 | TypeScript | 6.0.3, modo estrito |
 | Firebase | 12.19.0 — Auth e Firestore no cliente |
 | Notificações | `expo-notifications` + controle em `device_tokens` |
 | Segurança | Regras do Firestore (`firestore.rules`) e transações; plano Spark, sem Functions |
 | Navegação | React Navigation 7 |
-| Testes | Jest, jest-expo 57 e Testing Library 13 |
+| Testes | Jest 30, jest-expo 58 e Testing Library 13 |
 
 O lockfile fixa a instalação verificada. Use `npm ci`; não use `--force` ou `--legacy-peer-deps` para contornar conflitos.
 
@@ -69,7 +69,7 @@ O app usa **Firebase real** por padrão (`EXPO_PUBLIC_USE_EMULATORS=false`). Tod
 
 No Console do Firebase: engrenagem → Configurações do projeto → Seus apps → app Web → Configuração do SDK → Config. Copie `apiKey`, `authDomain`, `projectId` e `appId` para as variáveis correspondentes do `.env.example`. Não use valores de exemplo nem chaves de administrador.
 
-Cada integrante precisa de Node 22 e deve executar `npm ci`, copiar `.env.example` para `.env`, preencher os quatro valores e iniciar `npx expo start -c --go`. Abra o QR Code no Expo Go SDK 57. Para navegador, use `npm run web`. **Não é necessário Java, iniciar emuladores ou informar IP do Firebase.**
+Cada integrante precisa de Node 22 e deve executar `npm ci`, copiar `.env.example` para `.env`, preencher os quatro valores e iniciar `npx expo start -c --go`. Abra o QR Code no Expo Go SDK 58. Para navegador, use `npm run web`. **Não é necessário Java, iniciar emuladores ou informar IP do Firebase.**
 
 As regras testadas estão em `firestore.rules`. Antes de usar, confira Authentication com E-mail/senha ativo, banco Firestore `(default)` e as regras atuais do repositório publicadas no projeto da equipe. Casas, gastos, divisão, pagamentos, tarefas, compras e tokens de dispositivos usam o Firestore diretamente, sem Cloud Functions e sem ativar Blaze.
 
