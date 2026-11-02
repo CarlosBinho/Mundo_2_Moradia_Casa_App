@@ -3,6 +3,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  updateDoc,
+  deleteDoc,
   query,
   where,
   runTransaction,
@@ -35,6 +37,39 @@ async function read(name: string, id: string) {
   const snap = await getDoc(ref(name, id));
   ensure(snap.exists(), 'Registro não encontrado.');
   return snap.data()!;
+}
+async function ensureNoPendingFinancials(houseId: string, userId: string) {
+  const [expenseRows, splitRows] = await Promise.all([
+    list('expenses', 'houseId', houseId),
+    list('expense_splits', 'houseId', houseId),
+  ]);
+  const activeExpenses = new Map<string, DocumentData>();
+  for (const row of expenseRows) {
+    const e = row.data();
+    if (!e.deleted && !e.editing) {
+      activeExpenses.set(e.id as string, e);
+    }
+  }
+  let owingCents = 0;
+  let receivableCents = 0;
+  for (const row of splitRows) {
+    const s = row.data();
+    if (s.active === false) continue;
+    const exp = activeExpenses.get(s.expenseId as string);
+    if (!exp) continue;
+    const left = Math.max(0, (s.amountCents || 0) - (s.paidCents || 0));
+    if (left <= 0) continue;
+    if (s.memberId === userId) owingCents += left;
+    if (exp.recipientId === userId && s.memberId !== userId) receivableCents += left;
+  }
+  ensure(
+    owingCents === 0 && receivableCents === 0,
+    owingCents > 0 && receivableCents > 0
+      ? 'Você possui valores pendentes a pagar e a receber na casa. Regularize todas as pendências financeiras antes de continuar.'
+      : owingCents > 0
+        ? 'Você ainda possui despesas pendentes a pagar na casa. Quite suas pendências antes de continuar.'
+        : 'Você ainda possui valores pendentes a receber na casa. Regularize os recebimentos antes de continuar.',
+  );
 }
 function validateExpense(data: DocumentData, members: string[]) {
   ensure(
@@ -94,7 +129,10 @@ export async function firestoreCommand(
   }
   if (operation === 'myHouse') {
     const lock = await getDoc(ref('user_houses', userId));
-    if (lock.exists()) return read('houses', lock.data().houseId);
+    if (lock.exists()) {
+      const houseSnap = await getDoc(ref('houses', lock.data().houseId));
+      return houseSnap.exists() ? houseSnap.data() : null;
+    }
     const old = await list('memberships', 'userId', userId);
     ensure(
       old.length <= 1,
@@ -113,12 +151,176 @@ export async function firestoreCommand(
     return Promise.all(
       rows.map(async (row) => {
         const m = row.data();
-        const p = await read('users', m.userId);
-        return { ...m, displayName: p.displayName || 'Morador', phone: p.phone || null };
+        const snap = await getDoc(ref('users', m.userId));
+        const p = snap.exists() ? snap.data() : {};
+        const activeAccount = snap.exists() && p.displayName !== 'Conta excluída';
+        return {
+          ...m,
+          displayName: p.displayName || 'Morador',
+          phone: p.phone || null,
+          activeAccount,
+        };
       }),
     );
   }
   if (operation === 'house') return read('houses', data.houseId);
+  if (operation === 'updateHouse') {
+    const houseId = String(data.houseId || '');
+    const name = String(data.name || '').trim();
+    ensure(houseId.length > 0, 'Casa inválida.');
+    ensure(name.length > 0 && name.length <= 50, 'Nome da casa obrigatório (até 50 caracteres).');
+    await updateDoc(ref('houses', houseId), { name });
+    return read('houses', houseId);
+  }
+  if (operation === 'checkNoPendingFinancials') {
+    const lock = await getDoc(ref('user_houses', userId));
+    if (lock.exists()) {
+      await ensureNoPendingFinancials(lock.data().houseId as string, userId);
+      return null;
+    }
+    const old = await list('memberships', 'userId', userId);
+    for (const m of old) {
+      await ensureNoPendingFinancials(m.data().houseId as string, userId);
+    }
+    return null;
+  }
+  if (operation === 'leaveHouse') {
+    const houseId = String(data.houseId || '');
+    ensure(houseId.length > 0, 'Casa inválida.');
+    await ensureNoPendingFinancials(houseId, userId);
+    const [taskDocs, occDocs] = await Promise.all([
+      list('tasks', 'houseId', houseId),
+      list('task_occurrences', 'houseId', houseId),
+    ]);
+    for (const taskDoc of taskDocs) {
+      const t = taskDoc.data();
+      if (t.active && Array.isArray(t.rotationOrder) && t.rotationOrder.includes(userId)) {
+        const currentOrder = t.rotationOrder as string[];
+        const currentIdx =
+          typeof t.currentRotationIndex === 'number'
+            ? Math.max(0, Math.min(t.currentRotationIndex, currentOrder.length - 1))
+            : 0;
+        const removedIdx = currentOrder.indexOf(userId);
+        const nextRotation = currentOrder.filter((id: string) => id !== userId);
+
+        if (nextRotation.length === 0) {
+          await updateDoc(taskDoc.ref, {
+            active: false,
+            rotationOrder: [],
+            currentRotationIndex: 0,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          let nextIdx: number;
+          if (removedIdx < currentIdx) {
+            nextIdx = currentIdx - 1;
+          } else if (removedIdx === currentIdx) {
+            nextIdx = removedIdx % nextRotation.length;
+          } else {
+            nextIdx = currentIdx;
+          }
+
+          await updateDoc(taskDoc.ref, {
+            rotationOrder: nextRotation,
+            currentRotationIndex: nextIdx,
+            updatedAt: serverTimestamp(),
+          });
+
+          const nextAssigneeId = nextRotation[nextIdx];
+          for (const occDoc of occDocs) {
+            const occ = occDoc.data();
+            if (
+              occ.taskId === taskDoc.id &&
+              occ.assigneeId === userId &&
+              (occ.status === 'pending' || occ.status === 'overdue')
+            ) {
+              await updateDoc(occDoc.ref, { assigneeId: nextAssigneeId });
+            }
+          }
+        }
+      }
+    }
+    await runTransaction(db, async (tx) => {
+      const lockRef = ref('user_houses', userId);
+      const memberRef = ref('memberships', `${userId}_${houseId}`);
+      const [lockSnap, memberSnap] = await Promise.all([tx.get(lockRef), tx.get(memberRef)]);
+      ensure(lockSnap.exists() || memberSnap.exists(), 'Você não pertence a esta casa.');
+      if (lockSnap.exists()) tx.delete(lockRef);
+      if (memberSnap.exists()) tx.delete(memberRef);
+    });
+    return null;
+  }
+  if (operation === 'voteDeleteHouse') {
+    const houseId = String(data.houseId || '');
+    const approve = data.approve !== false;
+    ensure(houseId.length > 0, 'Casa inválida.');
+    const memberRows = await list('memberships', 'houseId', houseId);
+    ensure(
+      memberRows.some((r) => r.data().userId === userId),
+      'Você não pertence a esta casa.',
+    );
+    const profiles = await Promise.all(
+      memberRows.map(async (r) => {
+        const uid = r.data().userId as string;
+        const snap = await getDoc(ref('users', uid));
+        const p = snap.exists() ? snap.data() : {};
+        const activeAccount = snap.exists() && p.displayName !== 'Conta excluída';
+        return { userId: uid, activeAccount };
+      }),
+    );
+    const activeMemberIds = profiles.filter((p) => p.activeAccount).map((p) => p.userId);
+    const houseRef = ref('houses', houseId);
+    const houseSnap = await getDoc(houseRef);
+    ensure(houseSnap.exists(), 'Casa não encontrada.');
+    const houseData = houseSnap.data()!;
+    const currentApprovals: string[] = Array.isArray(houseData.deleteApprovals)
+      ? houseData.deleteApprovals.filter((id: unknown): id is string => typeof id === 'string')
+      : [];
+    const nextApprovals = approve
+      ? Array.from(new Set([...currentApprovals, userId])).filter((id) =>
+          activeMemberIds.includes(id),
+        )
+      : currentApprovals.filter((id) => id !== userId && activeMemberIds.includes(id));
+
+    const allAgreed =
+      approve &&
+      activeMemberIds.length > 0 &&
+      activeMemberIds.every((id) => nextApprovals.includes(id));
+
+    if (!allAgreed) {
+      await updateDoc(houseRef, { deleteApprovals: nextApprovals });
+      return { deleted: false, deleteApprovals: nextApprovals };
+    }
+
+    const shoppingDocs = await list('shopping_items', 'houseId', houseId);
+    for (const itemDoc of shoppingDocs) {
+      await deleteDoc(itemDoc.ref).catch(() => {});
+    }
+    const taskDocs = await list('tasks', 'houseId', houseId);
+    for (const taskDoc of taskDocs) {
+      if (taskDoc.data().active) {
+        await updateDoc(taskDoc.ref, { active: false, updatedAt: serverTimestamp() }).catch(
+          () => {},
+        );
+      }
+    }
+    await runTransaction(db, async (tx) => {
+      const lockRefs = memberRows.map((row) => ref('user_houses', row.data().userId as string));
+      const lockSnaps = await Promise.all(lockRefs.map((r) => tx.get(r)));
+      lockSnaps.forEach((snap, idx) => {
+        if (snap.exists()) tx.delete(lockRefs[idx]);
+      });
+      for (const row of memberRows) {
+        const mUid = row.data().userId as string;
+        tx.delete(ref('memberships', `${mUid}_${houseId}`));
+      }
+      if (houseData.inviteCode) {
+        tx.delete(ref('house_invites', houseData.inviteCode));
+      }
+      tx.delete(houseRef);
+    });
+    return { deleted: true, deleteApprovals: nextApprovals };
+  }
   if (operation === 'listExpenses') {
     let rows = await list('expenses', 'houseId', data.houseId);
     const unfinished = rows.filter((r) => r.data().editing && r.data().authorId === userId);

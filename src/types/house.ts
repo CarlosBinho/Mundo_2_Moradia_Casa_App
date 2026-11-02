@@ -4,6 +4,7 @@ export interface House {
   inviteCode: string;
   createdBy: string;
   createdAt: Date;
+  deleteApprovals?: string[];
 }
 
 export interface HouseMember {
@@ -12,6 +13,7 @@ export interface HouseMember {
   joinedAt: Date;
   displayName: string;
   phone: string | null;
+  activeAccount?: boolean;
 }
 
 export interface HouseMembership {

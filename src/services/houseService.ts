@@ -34,6 +34,10 @@ export async function getHouseById(houseId: string, uid: string): Promise<House 
   requireUser(uid);
   return houseDate(await api('house', { houseId }));
 }
+export async function updateHouseName(houseId: string, name: string, uid: string): Promise<House> {
+  requireUser(uid);
+  return houseDate(await api('updateHouse', { houseId, name }));
+}
 export async function getUserMembership(uid: string): Promise<HouseMembership | null> {
   const h = await getUserHouse(uid);
   if (!h) return null;
@@ -42,4 +46,19 @@ export async function getUserMembership(uid: string): Promise<HouseMembership | 
 export async function verifyMembership(uid: string, houseId: string): Promise<boolean> {
   if (!auth.currentUser) return false;
   return (await getHouseMembers(houseId, auth.currentUser.uid)).some((m) => m.userId === uid);
+}
+export async function leaveHouse(houseId: string, uid: string): Promise<void> {
+  requireUser(uid);
+  await api('leaveHouse', { houseId });
+}
+export async function voteDeleteHouse(
+  houseId: string,
+  uid: string,
+  approve = true,
+): Promise<{ deleted: boolean; deleteApprovals: string[] }> {
+  requireUser(uid);
+  return api<{ deleted: boolean; deleteApprovals: string[] }>('voteDeleteHouse', {
+    houseId,
+    approve,
+  });
 }

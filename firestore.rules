@@ -32,6 +32,10 @@ service cloud.firestore {
    allow get: if signed() && (uid == request.auth.uid || member(resource.data.houseId));
    allow create: if signed() && uid == request.auth.uid && request.resource.data.keys().hasOnly(['houseId'])
     && memberAfter(uid,request.resource.data.houseId);
+   allow delete: if signed() && (
+    (uid == request.auth.uid && !existsAfter(/databases/$(database)/documents/memberships/$(uid + '_' + resource.data.houseId)))
+    || (member(resource.data.houseId) && !existsAfter(/databases/$(database)/documents/houses/$(resource.data.houseId)))
+   );
   }
   match /houses/{id} {
    allow get: if member(id);
@@ -41,6 +45,11 @@ service cloud.firestore {
     && request.resource.data.inviteCode.matches('^[A-Z2-9]{6}$') && request.resource.data.createdAt == request.time
     && memberAfter(request.auth.uid,id)
     && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == id;
+   allow update: if member(id) && (
+    (changedOnly(['deleteApprovals']) && request.resource.data.deleteApprovals is list)
+    || (changedOnly(['name']) && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50)
+   );
+   allow delete: if member(id);
   }
   match /house_invites/{code} {
    allow get: if signed();
@@ -49,6 +58,8 @@ service cloud.firestore {
     && !exists(/databases/$(database)/documents/houses/$(request.resource.data.houseId))
     && getAfter(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.createdBy == request.auth.uid
     && getAfter(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.inviteCode == code;
+   allow delete: if member(resource.data.houseId)
+    && !existsAfter(/databases/$(database)/documents/houses/$(resource.data.houseId));
   }
   match /memberships/{id} {
    allow read: if signed() && (resource.data.userId == request.auth.uid || member(resource.data.houseId));
@@ -58,6 +69,10 @@ service cloud.firestore {
     && !exists(/databases/$(database)/documents/user_houses/$(request.auth.uid))
     && getAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid)).data.houseId == request.resource.data.houseId
     && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == request.resource.data.houseId;
+   allow delete: if signed() && (
+    (resource.data.userId == request.auth.uid && !existsAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid)))
+    || (member(resource.data.houseId) && !existsAfter(/databases/$(database)/documents/houses/$(resource.data.houseId)))
+   );
   }
   match /operation_receipts/{id} {
    allow get: if signed() && id.matches('^' + request.auth.uid + '_.*');
@@ -167,6 +182,9 @@ service cloud.firestore {
      && request.resource.data.id == id && request.resource.data.addedBy == request.auth.uid;
     allow update: if signed() && member(resource.data.houseId);
     allow delete: if signed() && member(resource.data.houseId);
+  }
+  match /device_tokens/{id} {
+    allow read, write: if signed() && id.matches('^' + request.auth.uid + '_.*');
   }
   match /{document=**} { allow read, write: if false; }
  }

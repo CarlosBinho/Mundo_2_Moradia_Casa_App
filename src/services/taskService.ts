@@ -16,14 +16,10 @@ import {
 import { db } from '@/config/firebase';
 import { Task, TaskOccurrence, TaskFrequency, OccurrenceStatus } from '@/types/task';
 import { verifyMembership } from '@/services/houseService';
-import {
-  MAX_TASK_TITLE_LENGTH,
-  MAX_TASK_DESCRIPTION_LENGTH,
-} from '@/config/constants';
+import { MAX_TASK_TITLE_LENGTH, MAX_TASK_DESCRIPTION_LENGTH } from '@/config/constants';
 
 const TASKS_COLLECTION = 'tasks';
 const OCCURRENCES_COLLECTION = 'task_occurrences';
-
 
 // --- Interfaces de parâmetros ---
 
@@ -33,6 +29,7 @@ export interface CreateTaskParams {
   title: string;
   description?: string;
   frequency: TaskFrequency;
+  customIntervalDays?: number | null;
   /** IDs dos participantes na ordem do rodízio */
   rotationOrder: string[];
 }
@@ -43,8 +40,110 @@ export interface UpdateTaskParams {
   title?: string;
   description?: string | null;
   frequency?: TaskFrequency;
+  customIntervalDays?: number | null;
   rotationOrder?: string[];
 }
+
+export const getFrequencyDays = (
+  frequency: TaskFrequency,
+  customIntervalDays?: number | null,
+): number => {
+  switch (frequency) {
+    case 'daily':
+      return 1;
+    case 'weekly':
+      return 7;
+    case 'biweekly':
+      return 15;
+    case 'monthly':
+      return 30;
+    case 'custom':
+      return customIntervalDays && customIntervalDays >= 1 ? Math.floor(customIntervalDays) : 7;
+    default:
+      return 7;
+  }
+};
+
+export const formatTaskFrequency = (
+  frequency: TaskFrequency,
+  customIntervalDays?: number | null,
+): string => {
+  switch (frequency) {
+    case 'daily':
+      return 'Diária';
+    case 'weekly':
+      return 'Semanal';
+    case 'biweekly':
+      return 'Quinzenal';
+    case 'monthly':
+      return 'Mensal';
+    case 'custom': {
+      const days =
+        customIntervalDays && customIntervalDays >= 1 ? Math.floor(customIntervalDays) : 7;
+      return days === 1 ? 'Diária' : `A cada ${days} dias`;
+    }
+    default:
+      return 'Semanal';
+  }
+};
+
+export interface RotationRemovalResult {
+  rotationOrder: string[];
+  currentRotationIndex: number;
+  active: boolean;
+  reassignedAssigneeId: string | null;
+}
+
+/**
+ * Calcula a nova fila de rodízio, o novo índice atual e o novo responsável
+ * quando um morador sai da casa, sem pular nenhum participante.
+ */
+export const computeRotationAfterMemberRemoval = (
+  rotationOrder: string[],
+  currentRotationIndex: number,
+  removedUserId: string,
+): RotationRemovalResult => {
+  const safeCurrentIdx =
+    rotationOrder.length > 0
+      ? Math.max(0, Math.min(currentRotationIndex, rotationOrder.length - 1))
+      : 0;
+  const removedIdx = rotationOrder.indexOf(removedUserId);
+
+  if (removedIdx === -1) {
+    return {
+      rotationOrder,
+      currentRotationIndex: safeCurrentIdx,
+      active: rotationOrder.length > 0,
+      reassignedAssigneeId: rotationOrder.length > 0 ? rotationOrder[safeCurrentIdx] : null,
+    };
+  }
+
+  const nextRotation = rotationOrder.filter((id) => id !== removedUserId);
+  if (nextRotation.length === 0) {
+    return {
+      rotationOrder: [],
+      currentRotationIndex: 0,
+      active: false,
+      reassignedAssigneeId: null,
+    };
+  }
+
+  let nextIdx: number;
+  if (removedIdx < safeCurrentIdx) {
+    nextIdx = safeCurrentIdx - 1;
+  } else if (removedIdx === safeCurrentIdx) {
+    nextIdx = removedIdx % nextRotation.length;
+  } else {
+    nextIdx = safeCurrentIdx;
+  }
+
+  return {
+    rotationOrder: nextRotation,
+    currentRotationIndex: nextIdx,
+    active: true,
+    reassignedAssigneeId: nextRotation[nextIdx],
+  };
+};
 
 // --- Funções auxiliares ---
 
@@ -70,13 +169,8 @@ const addDays = (date: Date, days: number): Date => {
  * Verifica se todos os userIds pertencem à casa usando a coleção memberships.
  * Reutiliza o verifyMembership do houseService.
  */
-const verifyAllMembersOfHouse = async (
-  houseId: string,
-  userIds: string[],
-): Promise<boolean> => {
-  const checks = await Promise.all(
-    userIds.map((uid) => verifyMembership(uid, houseId)),
-  );
+const verifyAllMembersOfHouse = async (houseId: string, userIds: string[]): Promise<boolean> => {
+  const checks = await Promise.all(userIds.map((uid) => verifyMembership(uid, houseId)));
   return checks.every(Boolean);
 };
 
@@ -100,6 +194,7 @@ const docToTask = (data: Record<string, unknown>): Task => ({
   title: data.title as string,
   description: (data.description as string) || null,
   frequency: data.frequency as TaskFrequency,
+  customIntervalDays: typeof data.customIntervalDays === 'number' ? data.customIntervalDays : null,
   rotationOrder: data.rotationOrder as string[],
   currentRotationIndex: data.currentRotationIndex as number,
   active: data.active as boolean,
@@ -112,7 +207,8 @@ const docToTask = (data: Record<string, unknown>): Task => ({
 // 1. Criar tarefa
 // ============================
 export const createTask = async (params: CreateTaskParams): Promise<Task> => {
-  const { houseId, userId, title, description, frequency, rotationOrder } = params;
+  const { houseId, userId, title, description, frequency, customIntervalDays, rotationOrder } =
+    params;
 
   // Validações
   if (!title || title.trim() === '') {
@@ -126,6 +222,15 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
   }
   if (!rotationOrder || rotationOrder.length === 0) {
     throw new Error('É necessário pelo menos um participante');
+  }
+  if (
+    frequency === 'custom' &&
+    (!customIntervalDays ||
+      !Number.isInteger(customIntervalDays) ||
+      customIntervalDays < 1 ||
+      customIntervalDays > 365)
+  ) {
+    throw new Error('Informe um intervalo válido entre 1 e 365 dias');
   }
 
   // Verificar que o criador e todos os participantes pertencem à casa
@@ -148,6 +253,7 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
       title: title.trim(),
       description: description?.trim() || null,
       frequency,
+      customIntervalDays: frequency === 'custom' ? customIntervalDays! : null,
       rotationOrder,
       currentRotationIndex: 0,
       active: true,
@@ -159,7 +265,7 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
 
     // Gerar primeira ocorrência automaticamente
     const firstOccurrenceRef = doc(collection(db, OCCURRENCES_COLLECTION));
-    const dueDate = frequency === 'daily' ? addDays(now, 1) : addDays(now, 7);
+    const dueDate = addDays(now, getFrequencyDays(frequency, customIntervalDays));
 
     const occurrenceData = {
       id: firstOccurrenceRef.id,
@@ -189,10 +295,7 @@ export const createTask = async (params: CreateTaskParams): Promise<Task> => {
 // ============================
 // 2. Consultar tarefa
 // ============================
-export const getTask = async (
-  taskId: string,
-  requestingUserId: string,
-): Promise<Task | null> => {
+export const getTask = async (taskId: string, requestingUserId: string): Promise<Task | null> => {
   const taskRef = doc(db, TASKS_COLLECTION, taskId);
   const taskSnap = await getDoc(taskRef);
 
@@ -213,21 +316,19 @@ export const getTask = async (
 export const getHouseTasks = async (
   houseId: string,
   requestingUserId: string,
+  options?: { includeInactive?: boolean },
 ): Promise<Task[]> => {
   const belongs = await verifyMembership(requestingUserId, houseId);
   if (!belongs) {
     throw new Error('Você não tem permissão para acessar esta tarefa');
   }
 
-  const tasksQuery = query(
-    collection(db, TASKS_COLLECTION),
-    where('houseId', '==', houseId),
-  );
+  const tasksQuery = query(collection(db, TASKS_COLLECTION), where('houseId', '==', houseId));
 
   const snapshot = await getDocs(tasksQuery);
   return snapshot.docs
     .map((d) => docToTask(d.data()))
-    .filter((t) => t.active)
+    .filter((t) => (options?.includeInactive ? true : t.active))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 };
 
@@ -235,7 +336,8 @@ export const getHouseTasks = async (
 // 4. Editar tarefa
 // ============================
 export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
-  const { taskId, userId, title, description, frequency, rotationOrder } = params;
+  const { taskId, userId, title, description, frequency, customIntervalDays, rotationOrder } =
+    params;
 
   const taskRef = doc(db, TASKS_COLLECTION, taskId);
   const taskSnap = await getDoc(taskRef);
@@ -256,7 +358,11 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
       throw new Error(`Título deve ter no máximo ${MAX_TASK_TITLE_LENGTH} caracteres`);
     }
   }
-  if (description !== undefined && description !== null && description.length > MAX_TASK_DESCRIPTION_LENGTH) {
+  if (
+    description !== undefined &&
+    description !== null &&
+    description.length > MAX_TASK_DESCRIPTION_LENGTH
+  ) {
     throw new Error(`Descrição deve ter no máximo ${MAX_TASK_DESCRIPTION_LENGTH} caracteres`);
   }
 
@@ -264,7 +370,21 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
   const updates: UpdateData<DocumentData> = { updatedAt: serverTimestamp() };
   if (title !== undefined) updates.title = title.trim();
   if (description !== undefined) updates.description = description;
-  if (frequency !== undefined) updates.frequency = frequency;
+  if (frequency !== undefined) {
+    if (
+      frequency === 'custom' &&
+      (!customIntervalDays ||
+        !Number.isInteger(customIntervalDays) ||
+        customIntervalDays < 1 ||
+        customIntervalDays > 365)
+    ) {
+      throw new Error('Informe um intervalo válido entre 1 e 365 dias');
+    }
+    updates.frequency = frequency;
+    updates.customIntervalDays = frequency === 'custom' ? customIntervalDays! : null;
+  } else if (customIntervalDays !== undefined) {
+    updates.customIntervalDays = customIntervalDays;
+  }
 
   if (rotationOrder !== undefined) {
     if (rotationOrder.length === 0) {
@@ -289,10 +409,7 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
 // ============================
 // 5. Desativar tarefa
 // ============================
-export const deactivateTask = async (
-  taskId: string,
-  userId: string,
-): Promise<void> => {
+export const deactivateTask = async (taskId: string, userId: string): Promise<void> => {
   const taskRef = doc(db, TASKS_COLLECTION, taskId);
   const taskSnap = await getDoc(taskRef);
   if (!taskSnap.exists()) {
@@ -331,10 +448,7 @@ export const getTaskOccurrences = async (
     throw new Error('Você não tem permissão para acessar esta tarefa');
   }
 
-  const occQuery = query(
-    collection(db, OCCURRENCES_COLLECTION),
-    where('taskId', '==', taskId),
-  );
+  const occQuery = query(collection(db, OCCURRENCES_COLLECTION), where('taskId', '==', taskId));
 
   const snapshot = await getDocs(occQuery);
   let occurrences = snapshot.docs
@@ -367,15 +481,24 @@ export const getCurrentOccurrences = async (
     throw new Error('Você não tem permissão para acessar esta tarefa');
   }
 
-  const occQuery = query(
-    collection(db, OCCURRENCES_COLLECTION),
-    where('houseId', '==', houseId),
+  const [occSnapshot, tasksSnapshot] = await Promise.all([
+    getDocs(query(collection(db, OCCURRENCES_COLLECTION), where('houseId', '==', houseId))),
+    getDocs(query(collection(db, TASKS_COLLECTION), where('houseId', '==', houseId))),
+  ]);
+
+  const activeTaskIds = new Set(
+    tasksSnapshot.docs
+      .map((d) => d.data())
+      .filter((t) => t.active !== false)
+      .map((t) => t.id as string),
   );
 
-  const snapshot = await getDocs(occQuery);
-  return snapshot.docs
+  return occSnapshot.docs
     .map((d) => docToOccurrence(d.data()))
-    .filter((occ) => occ.status === 'pending' || occ.status === 'overdue')
+    .filter(
+      (occ) =>
+        activeTaskIds.has(occ.taskId) && (occ.status === 'pending' || occ.status === 'overdue'),
+    )
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 };
 
@@ -402,6 +525,61 @@ export const getMyOccurrences = async (
     .map((d) => docToOccurrence(d.data()))
     .filter((occ) => occ.status === 'pending' || occ.status === 'overdue')
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+};
+
+// ============================
+// 8b. Consultar ocorrências da casa por mês (atuais e históricas)
+// ============================
+export const getHouseOccurrencesByMonth = async (
+  houseId: string,
+  requestingUserId: string,
+  month: string,
+): Promise<TaskOccurrence[]> => {
+  const belongs = await verifyMembership(requestingUserId, houseId);
+  if (!belongs) {
+    throw new Error('Você não tem permissão para acessar esta tarefa');
+  }
+
+  const occQuery = query(collection(db, OCCURRENCES_COLLECTION), where('houseId', '==', houseId));
+  const snapshot = await getDocs(occQuery);
+  let occurrences = snapshot.docs.map((d) => docToOccurrence(d.data()));
+
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    const [yearStr, monthStr] = month.split('-');
+    const year = parseInt(yearStr, 10);
+    const monthNum = parseInt(monthStr, 10);
+    occurrences = occurrences.filter((occ) => {
+      const dueMatch =
+        occ.dueDate.getFullYear() === year && occ.dueDate.getMonth() + 1 === monthNum;
+      const completedMatch =
+        !!occ.completedAt &&
+        occ.completedAt.getFullYear() === year &&
+        occ.completedAt.getMonth() + 1 === monthNum;
+      return dueMatch || completedMatch;
+    });
+  }
+
+  return occurrences.sort((a, b) => b.dueDate.getTime() - a.dueDate.getTime());
+};
+
+// ============================
+// 8c. Consultar detalhes de uma ocorrência específica
+// ============================
+export const getOccurrenceById = async (
+  occurrenceId: string,
+  requestingUserId: string,
+): Promise<TaskOccurrence | null> => {
+  const occRef = doc(db, OCCURRENCES_COLLECTION, occurrenceId);
+  const occSnap = await getDoc(occRef);
+  if (!occSnap.exists()) return null;
+
+  const data = occSnap.data();
+  const belongs = await verifyMembership(requestingUserId, data.houseId as string);
+  if (!belongs) {
+    throw new Error('Você não tem permissão para acessar esta ocorrência');
+  }
+
+  return docToOccurrence(data);
 };
 
 // ============================
@@ -474,11 +652,13 @@ const generateNextOccurrence = async (
   const nextIndex = (currentIndex + 1) % rotationOrder.length;
   const nextAssigneeId = rotationOrder[nextIndex];
   const frequency = (taskData.frequency as TaskFrequency) || 'weekly';
+  const customIntervalDays =
+    typeof taskData.customIntervalDays === 'number' ? taskData.customIntervalDays : null;
 
-  const nextDueDate =
-    frequency === 'daily'
-      ? addDays(currentOccurrenceDueDate, 1)
-      : addDays(currentOccurrenceDueDate, 7);
+  const nextDueDate = addDays(
+    currentOccurrenceDueDate,
+    getFrequencyDays(frequency, customIntervalDays),
+  );
 
   const taskId = taskData.id as string;
   const houseId = taskData.houseId as string;
@@ -517,9 +697,7 @@ const generateNextOccurrence = async (
 // ============================
 // 11. Marcar ocorrências atrasadas
 // ============================
-export const checkOverdueOccurrences = async (
-  houseId: string,
-): Promise<number> => {
+export const checkOverdueOccurrences = async (houseId: string): Promise<number> => {
   const now = new Date();
 
   const occQuery = query(

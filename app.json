@@ -4,8 +4,10 @@
     "slug": "moradia-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
-    "assetBundlePatterns": ["**/*"],
+    "userInterfaceStyle": "automatic",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.moradia.app"
@@ -15,6 +17,11 @@
     },
     "web": {},
     "scheme": "moradia",
-    "plugins": ["expo-notifications"]
+    "plugins": [
+      "expo-notifications",
+      "expo-asset",
+      "expo-font",
+      "expo-status-bar"
+    ]
   }
 }

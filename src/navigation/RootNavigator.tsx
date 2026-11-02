@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+import { NavigationProp, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import * as Notifications from 'expo-notifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { Entry, HouseEntry } from '@/screens/Entry';
 import { Accounts, Detail, ExpenseForm, MainRoutes } from '@/screens/Finance';
@@ -9,8 +12,70 @@ import { ShoppingScreen } from '@/screens/Shopping';
 import { Session } from '@/screens/Session';
 import { House, HouseMember } from '@/types/house';
 import * as service from '@/services/houseService';
+import * as notificationService from '@/services/notificationService';
 import { Busy, Button, ErrorText, Page } from '@/ui/kit';
 const Stack = createNativeStackNavigator<MainRoutes>();
+
+if (Platform.OS !== 'web') {
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+  } catch {
+    // Ignorar se o ambiente não suportar handler nativo
+  }
+}
+
+function NotificationNavigationBridge({ houseId, userId }: { houseId: string; userId: string }) {
+  const navigation = useNavigation<NavigationProp<MainRoutes>>();
+
+  useEffect(() => {
+    void notificationService.requestAndRegisterPushNotifications(userId);
+  }, [userId]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let active = true;
+
+    const handleResponse = (response: unknown) => {
+      if (!active) return;
+      const target = notificationService.extractOccurrenceTargetFromNotification(response);
+      if (!target) return;
+      if (target.houseId && target.houseId !== houseId) return;
+      navigation.navigate('Tasks', { highlightOccurrenceId: target.occurrenceId });
+    };
+
+    try {
+      Notifications.getLastNotificationResponseAsync()
+        .then((lastResponse) => {
+          if (lastResponse) handleResponse(lastResponse);
+        })
+        .catch(() => {});
+
+      const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        handleResponse(response);
+      });
+
+      return () => {
+        active = false;
+        sub.remove();
+      };
+    } catch {
+      return () => {
+        active = false;
+      };
+    }
+  }, [houseId, navigation]);
+
+  return null;
+}
+
 function SignedIn() {
   const { user, signOut } = useAuth();
   const [house, setHouse] = useState<House | null>(null),
@@ -62,6 +127,7 @@ function SignedIn() {
   if (!house) return <HouseEntry onReady={refresh} />;
   return (
     <Session.Provider value={{ house, members, refresh }}>
+      <NotificationNavigationBridge houseId={house.id} userId={user!.uid} />
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Home" component={Home} />
         <Stack.Screen name="Accounts" component={Accounts} />

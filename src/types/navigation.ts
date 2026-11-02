@@ -36,7 +36,14 @@ export type TaskStackParamList = {
   EditTask: { taskId: string };
 };
 
-export type AppStackParamList = AuthStackParamList & HouseStackParamList & MainTabsParamList & ExpenseStackParamList & TaskStackParamList;
+export type AppStackParamList = AuthStackParamList &
+  HouseStackParamList &
+  MainTabsParamList &
+  ExpenseStackParamList &
+  TaskStackParamList;
 
-export type NavigationProps<T extends keyof AppStackParamList> = NativeStackNavigationProp<AppStackParamList, T>;
+export type NavigationProps<T extends keyof AppStackParamList> = NativeStackNavigationProp<
+  AppStackParamList,
+  T
+>;
 export type AppRouteProps<T extends keyof AppStackParamList> = RouteProp<AppStackParamList, T>;

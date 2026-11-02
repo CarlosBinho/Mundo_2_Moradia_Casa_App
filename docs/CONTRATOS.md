@@ -10,7 +10,7 @@ Este documento define os contratos de dados e serviços que todos os integrantes
 
 | Decisão | Escolha |
 |---|---|
-| Framework mobile | React Native (Expo SDK 57) |
+| Framework mobile | React Native (Expo SDK 58) |
 | Linguagem | TypeScript (strict mode) |
 | Autenticação | Firebase Authentication (Email/Senha) |
 | Banco de dados | Cloud Firestore |

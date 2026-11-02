@@ -44,22 +44,22 @@ export function validateAmountCents(cents: number): { valid: boolean; message: s
 export function validateSplitAmounts(
   splits: { memberId: string; amountCents: number }[],
   totalCents: number,
-  recipientId: string | null
+  recipientId: string | null,
 ): { valid: boolean; message: string } {
   const sum = splits.reduce((acc, split) => acc + split.amountCents, 0);
-  
+
   if (sum > totalCents) {
     return { valid: false, message: 'A soma das divisões não pode exceder o valor total.' };
   }
 
-  const hasNegative = splits.some(split => split.amountCents < 0);
+  const hasNegative = splits.some((split) => split.amountCents < 0);
   if (hasNegative) {
     return { valid: false, message: 'As divisões não podem ter valores negativos.' };
   }
 
   // Verifica se o recebedor está na divisão com valor > 0
   if (recipientId) {
-    const recipientSplit = splits.find(s => s.memberId === recipientId);
+    const recipientSplit = splits.find((s) => s.memberId === recipientId);
     if (recipientSplit && recipientSplit.amountCents > 0) {
       return { valid: false, message: 'O recebedor não pode pagar a si mesmo.' };
     }

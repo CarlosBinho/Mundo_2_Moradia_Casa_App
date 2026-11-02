@@ -1,6 +1,7 @@
 import React from 'react';
 import { SvgXml } from 'react-native-svg';
 import { View } from 'react-native';
+import { useTheme } from '@/contexts/ThemeContext';
 // SVGs locais: renderização direta, sem fetch de file:// no Android.
 const sources = {
   brand:
@@ -11,11 +12,27 @@ const sources = {
     '<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="10" height="6" viewBox="0 0 10 6" fill="none" xmlns="http://www.w3.org/2000/svg">\n<g id="Icon">\n<path id="Vector" d="M1 1L5 5L9 1" stroke="#574164" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>\n</g>\n</svg>\n',
 } as const;
 const sizes = { brand: [29, 29], back: [21, 21], next: [16, 16], dropdown: [10, 6] };
+// No modo noturno, troca as cores do Figma por tons legíveis sobre fundo escuro.
+const darkSwaps: [string, string][] = [
+  ['#EEE6FA', '#2E2440'],
+  ['#6842C2', '#B49CF5'],
+  ['#56515F', '#C3BAD0'],
+  ['#9C85A8', '#A89FB4'],
+  ['#574164', '#C3BAD0'],
+];
+const darkSources = Object.fromEntries(
+  Object.entries(sources).map(([k, xml]) => [
+    k,
+    darkSwaps.reduce<string>((s, [from, to]) => s.split(from).join(to), xml),
+  ]),
+) as Record<keyof typeof sources, string>;
 export function DesignIcon({ name }: { name: keyof typeof sources }) {
+  const { mode } = useTheme();
   const [width, height] = sizes[name];
+  const xml = mode === 'dark' ? darkSources[name] : sources[name];
   return (
     <View style={{ width, height }} accessibilityElementsHidden>
-      <SvgXml xml={sources[name]} width={width} height={height} />
+      <SvgXml xml={xml} width={width} height={height} />
     </View>
   );
 }
