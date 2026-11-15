@@ -153,7 +153,16 @@ function SignedIn() {
         <Stack.Screen name="Tabs" component={MainTabs} />
         <Stack.Screen name="Detail" component={Detail} />
         {/* Criar e editar despesa abrem como folha (sheet), como no iOS. */}
-        <Stack.Screen name="Form" component={ExpenseForm} options={{ presentation: 'modal' }} />
+        {/* No Android abre como diálogo em tela cheia subindo de baixo, igual às outras folhas. */}
+        <Stack.Screen
+          name="Form"
+          component={ExpenseForm}
+          options={
+            Platform.OS === 'ios'
+              ? { presentation: 'modal' }
+              : { presentation: 'fullScreenModal', animation: 'slide_from_bottom' }
+          }
+        />
         <Stack.Screen name="House" component={HouseScreen} />
       </Stack.Navigator>
     </Session.Provider>
