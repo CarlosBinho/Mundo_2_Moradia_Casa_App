@@ -18,7 +18,7 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-
 import { DesignIcon, IconName } from './DesignIcon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemePreference } from './theme';
-import { BarButton, IconButton, Segmented } from './controls';
+import { BarButton, IconButton, Segmented, SegmentedButtons } from './controls';
 export { BarButton, IconButton, Segmented };
 export { useTheme };
 
@@ -278,7 +278,7 @@ export function ThemeSelector() {
     { value: 'system', label: 'Sistema' },
   ];
   return (
-    <Segmented
+    <SegmentedButtons
       options={options.map((o) => o.label)}
       selected={options.findIndex((o) => o.value === preference)}
       onChange={(i) => setPreference(options[i].value)}

@@ -148,3 +148,55 @@ export function Segmented({
     </View>
   );
 }
+
+/** Botões segmentados do Material 3: escolha entre opções fixas (ex.: tema). */
+export function SegmentedButtons({
+  options,
+  selected,
+  onChange,
+}: {
+  options: string[];
+  selected: number;
+  onChange: (index: number) => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      style={{
+        flexDirection: 'row',
+        borderWidth: 1,
+        borderColor: colors.muted,
+        borderRadius: 20,
+        overflow: 'hidden',
+      }}
+    >
+      {options.map((label, i) => {
+        const on = i === selected;
+        return (
+          <Pressable
+            key={label}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            android_ripple={{ color: colors.soft }}
+            onPress={() => onChange(i)}
+            style={{
+              flex: 1,
+              minHeight: 48,
+              flexDirection: 'row',
+              gap: 6,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: on ? colors.soft : 'transparent',
+              borderLeftWidth: i === 0 ? 0 : 1,
+              borderLeftColor: colors.muted,
+            }}
+          >
+            {on && <DesignIcon name="checkmark" size={18} color={colors.ink} strokeWidth={2.4} />}
+            <Text style={{ fontSize: 14, fontWeight: '600', color: colors.ink }}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}

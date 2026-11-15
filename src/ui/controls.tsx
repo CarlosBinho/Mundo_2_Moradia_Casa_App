@@ -141,3 +141,6 @@ export function Segmented({
     </View>
   );
 }
+
+/** Escolha entre opções fixas (ex.: tema). No iOS é o mesmo controle segmentado. */
+export const SegmentedButtons = Segmented;
