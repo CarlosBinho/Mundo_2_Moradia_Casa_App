@@ -6,9 +6,9 @@ import { Session } from '../Session';
 jest.setTimeout(60000);
 jest.mock('@/ui/DesignIcon', () => ({ DesignIcon: () => null }));
 jest.mock('@/ui/Avatar', () => ({ Avatar: () => null, avatarColors: () => ['#fff', '#000'] }));
-jest.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { uid: 'ana', displayName: 'Ana' } }),
-}));
+// O usuário é o mesmo objeto a cada render, como no app.
+const mockAuth = { user: { uid: 'ana', displayName: 'Ana' } };
+jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 const mockCreate = jest.fn();
 jest.mock('@/services/expenseService', () => ({
   createExpense: (...a: unknown[]) => mockCreate(...a),
