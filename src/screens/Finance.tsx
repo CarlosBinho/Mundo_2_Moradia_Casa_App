@@ -38,8 +38,9 @@ export type MainRoutes = {
   Detail: { expenseId: string };
   Form: { expenseId?: string; initialTitle?: string } | undefined;
   House: undefined;
-  Tasks: { highlightOccurrenceId?: string } | undefined;
-  Shopping: undefined;
+  /** create: abre a folha de nova tarefa/novo item (o valor muda a cada pedido). */
+  Tasks: { highlightOccurrenceId?: string; create?: number } | undefined;
+  Shopping: { create?: number } | undefined;
 };
 type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;
 export function Accounts({ navigation }: Props<'Accounts'>) {

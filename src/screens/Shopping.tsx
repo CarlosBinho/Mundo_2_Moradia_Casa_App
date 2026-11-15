@@ -30,7 +30,10 @@ import { newRequestId } from '@/services/api';
 
 type ShoppingTab = 'pending' | 'in_cart' | 'bought';
 
-export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes, 'Shopping'>) {
+export function ShoppingScreen({
+  navigation,
+  route,
+}: NativeStackScreenProps<MainRoutes, 'Shopping'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members, refresh } = useSession();
@@ -101,6 +104,14 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     const found = members.find((m) => m.userId === userId);
     return found?.displayName || 'Morador';
   }
+
+  // Atalho "Item de compra" do Início: abre direto a folha de novo item.
+  useEffect(() => {
+    if (route.params?.create) {
+      setEditingItem(null);
+      setShowAddForm(true);
+    }
+  }, [route.params?.create]);
 
   function resetForm() {
     setName('');

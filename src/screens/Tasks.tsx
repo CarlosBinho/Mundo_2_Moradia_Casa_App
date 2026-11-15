@@ -78,6 +78,14 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
     }
   }, [route.params?.highlightOccurrenceId]);
 
+  // Atalho "Tarefa" do Início: abre direto a folha de nova tarefa.
+  useEffect(() => {
+    if (route.params?.create) {
+      setEditingTaskId(null);
+      setCreating(true);
+    }
+  }, [route.params?.create]);
+
   const loadData = useCallback(() => {
     void revision;
     let live = true;

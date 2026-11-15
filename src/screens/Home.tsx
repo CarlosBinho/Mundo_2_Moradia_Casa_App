@@ -137,7 +137,7 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
                 : 'Você tem 1 tarefa pendente'
             }
             subtitle={`Próximo prazo: ${formatDate(nextTask.dueDate)}`}
-            onPress={() => navigation.navigate('Tasks')}
+            onPress={() => navigation.navigate('Tasks', { create: Date.now() })}
           />
         ) : (
           <Row
@@ -173,7 +173,7 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
             caption="Falta comprar"
             value={pendingShoppingCount === 1 ? '1 item' : `${pendingShoppingCount} itens`}
             link="Abrir lista"
-            onPress={() => navigation.navigate('Shopping')}
+            onPress={() => navigation.navigate('Shopping', { create: Date.now() })}
           />
         </View>
       ) : error ? (
