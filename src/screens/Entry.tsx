@@ -215,34 +215,37 @@ export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
           </Section>
           <Section header="Conta">
             <Row
-              tint
               title="Sair da conta"
+              chevron={false}
               onPress={() => void signOut().catch((e) => setError(e.message))}
             />
+            {!needsPassword && (
+              <Row
+                title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
+                destructive
+                onPress={
+                  deleting
+                    ? undefined
+                    : () => {
+                        setError(null);
+                        Alert.alert(
+                          'Excluir sua conta?',
+                          'Esta ação é permanente. Seu acesso ao aplicativo será removido.',
+                          [
+                            { text: 'Cancelar', style: 'cancel' },
+                            {
+                              text: 'Excluir conta',
+                              style: 'destructive',
+                              onPress: () => void handleDeleteAccount(),
+                            },
+                          ],
+                        );
+                      }
+                }
+              />
+            )}
           </Section>
-          {!needsPassword ? (
-            <Button
-              title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
-              plain
-              danger
-              disabled={deleting}
-              onPress={() => {
-                setError(null);
-                Alert.alert(
-                  'Excluir sua conta?',
-                  'Esta ação é permanente. Seu acesso ao aplicativo será removido.',
-                  [
-                    { text: 'Cancelar', style: 'cancel' },
-                    {
-                      text: 'Excluir conta',
-                      style: 'destructive',
-                      onPress: () => void handleDeleteAccount(),
-                    },
-                  ],
-                );
-              }}
-            />
-          ) : (
+          {needsPassword && (
             // Por segurança, o sistema pode pedir a senha de novo antes de excluir.
             <Section
               header="Confirme para excluir a conta"
