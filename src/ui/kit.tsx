@@ -269,3 +269,186 @@ export function ErrorText({ message }: { message: string | null }) {
     </Text>
   ) : null;
 }
+
+/** Quadrado arredondado colorido com ícone branco, como nos Ajustes do iOS. */
+export function IconTile({
+  icon,
+  color,
+  size = 30,
+}: {
+  icon: IconName;
+  color?: string;
+  size?: number;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.27,
+        backgroundColor: color ?? colors.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <DesignIcon
+        name={icon}
+        size={Math.round(size * 0.6)}
+        color={color ? '#ffffff' : colors.onPrimary}
+        strokeWidth={2}
+      />
+    </View>
+  );
+}
+
+type BadgeTone = 'tint' | 'success' | 'warning' | 'danger' | 'neutral';
+
+/** Selo de status em cápsula (ex.: "Sua vez · até 20h", "Comprado"). */
+export function Badge({ text, tone = 'tint' }: { text: string; tone?: BadgeTone }) {
+  const { colors, mode } = useTheme();
+  const dark = mode === 'dark';
+  const palette: Record<BadgeTone, [string, string]> = {
+    tint: [colors.soft, colors.primary],
+    success: [dark ? '#12301d' : '#d6eedd', dark ? '#7ee2a0' : '#145f2a'],
+    warning: [dark ? '#3a2312' : '#ffe1cc', colors.warning],
+    danger: [colors.dangerSoft, colors.danger],
+    neutral: [dark ? '#3a3a3c' : '#dedee4', colors.muted],
+  };
+  const [bg, fg] = palette[tone];
+  return (
+    <View
+      style={{
+        alignSelf: 'flex-start',
+        paddingHorizontal: 9,
+        paddingVertical: 3,
+        borderRadius: 11,
+        backgroundColor: bg,
+      }}
+    >
+      <Text style={{ fontSize: 12, fontWeight: '600', color: fg }}>{text}</Text>
+    </View>
+  );
+}
+
+/** Lista agrupada (inset grouped): cabeçalho, linhas separadas e rodapé. */
+export function Section({
+  header,
+  footer,
+  children,
+}: {
+  header?: string;
+  footer?: string;
+  children: React.ReactNode;
+}) {
+  const { colors } = useTheme();
+  const items = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View>
+      {header && (
+        <Text
+          style={{
+            fontSize: 13,
+            color: colors.muted,
+            textTransform: 'uppercase',
+            letterSpacing: 0.2,
+            marginLeft: 16,
+            marginBottom: 7,
+          }}
+        >
+          {header}
+        </Text>
+      )}
+      <View style={{ backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden' }}>
+        {items.map((child, i) => (
+          <View key={i}>
+            {i > 0 && (
+              <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 16 }} />
+            )}
+            {child}
+          </View>
+        ))}
+      </View>
+      {footer && (
+        <Text
+          style={{
+            fontSize: 13,
+            lineHeight: 18,
+            color: colors.muted,
+            marginHorizontal: 16,
+            marginTop: 7,
+          }}
+        >
+          {footer}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** Linha de lista: ícone opcional, título, subtítulo, valor e seta quando é tocável. */
+export function Row({
+  title,
+  subtitle,
+  value,
+  icon,
+  iconColor,
+  leading,
+  trailing,
+  onPress,
+  tint = false,
+  accessibilityLabel,
+}: {
+  title: string;
+  subtitle?: string;
+  value?: string;
+  icon?: IconName;
+  iconColor?: string;
+  leading?: React.ReactNode;
+  trailing?: React.ReactNode;
+  onPress?: () => void;
+  /** Título na cor de destaque (ex.: "Registrar meu pagamento"). */
+  tint?: boolean;
+  accessibilityLabel?: string;
+}) {
+  const { colors } = useTheme();
+  const body = (
+    <>
+      {leading ?? (icon ? <IconTile icon={icon} color={iconColor} /> : null)}
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={{ fontSize: 17, lineHeight: 22, color: tint ? colors.primary : colors.ink }}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={{ fontSize: 14, lineHeight: 19, color: colors.muted }}>{subtitle}</Text>
+        ) : null}
+      </View>
+      {value ? (
+        <Text style={{ fontSize: 17, color: colors.muted, fontVariant: ['tabular-nums'] }}>
+          {value}
+        </Text>
+      ) : null}
+      {trailing}
+      {onPress && !tint ? <DesignIcon name="next" /> : null}
+    </>
+  );
+  const style = {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 12,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  };
+  if (!onPress) return <View style={style}>{body}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [style, pressed && { backgroundColor: colors.border }]}
+    >
+      {body}
+    </Pressable>
+  );
+}
