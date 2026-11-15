@@ -121,29 +121,66 @@ export function Page({
 }
 /** Seletor completo de aparência: claro, escuro ou seguir o sistema. */
 export function ThemeSelector() {
-  const { preference, setPreference, styles, colors } = useTheme();
+  const { preference, setPreference } = useTheme();
   const options: { value: ThemePreference; label: string }[] = [
-    { value: 'light', label: '☀️ Claro' },
-    { value: 'dark', label: '🌙 Escuro' },
+    { value: 'light', label: 'Claro' },
+    { value: 'dark', label: 'Escuro' },
     { value: 'system', label: 'Sistema' },
   ];
   return (
-    <View style={styles.tabs} accessibilityRole="radiogroup">
-      {options.map((o) => {
-        const selected = preference === o.value;
+    <Segmented
+      options={options.map((o) => o.label)}
+      selected={options.findIndex((o) => o.value === preference)}
+      onChange={(i) => setPreference(options[i].value)}
+    />
+  );
+}
+
+/** Controle segmentado (UISegmentedControl): troca o conteúdo da mesma tela. */
+export function Segmented({
+  options,
+  selected,
+  onChange,
+}: {
+  options: string[];
+  selected: number;
+  onChange: (index: number) => void;
+}) {
+  const { styles, colors, mode } = useTheme();
+  return (
+    <View style={styles.tabs} accessibilityRole="tablist">
+      {options.map((label, i) => {
+        const on = i === selected;
         return (
           <Pressable
-            key={o.value}
-            accessibilityRole="radio"
-            accessibilityState={{ selected }}
-            onPress={() => setPreference(o.value)}
+            key={label}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(i)}
             style={[
-              { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
-              selected && { backgroundColor: colors.surface },
+              {
+                flex: 1,
+                minHeight: 34,
+                paddingHorizontal: 8,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 100,
+              },
+              on && {
+                backgroundColor: mode === 'dark' ? '#5a5a5f' : colors.surface,
+                shadowColor: '#000',
+                shadowOpacity: 0.12,
+                shadowRadius: 4,
+                shadowOffset: { width: 0, height: 2 },
+                elevation: 2,
+              },
             ]}
           >
-            <Text style={[styles.heading, { fontSize: 13 }, selected && { color: colors.primary }]}>
-              {o.label}
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: 14, fontWeight: on ? '600' : '500', color: colors.ink }}
+            >
+              {label}
             </Text>
           </Pressable>
         );
