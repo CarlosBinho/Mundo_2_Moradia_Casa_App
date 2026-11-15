@@ -1,10 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
-import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
+import {
+  Button,
+  Busy,
+  ErrorText,
+  Field,
+  IconButton,
+  MonthSwitcher,
+  Page,
+  Segmented,
+  useTheme,
+} from '@/ui/kit';
 import * as shoppingService from '@/services/shoppingService';
 import { ShoppingItem, ShoppingItemStatus } from '@/types/shopping';
 import {
@@ -218,8 +228,19 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
 
   return (
     <Page
-      title="Lista de compras"
-      subtitle="Colaboração em tempo real para os suprimentos da moradia."
+      title="Compras"
+      subtitle="Confira a lista antes de ir ao mercado."
+      actions={
+        <IconButton
+          icon="plus"
+          label="Adicionar item à lista"
+          onPress={() => {
+            resetForm();
+            addRequestId.current = newRequestId();
+            setShowAddForm(true);
+          }}
+        />
+      }
       onRefresh={async () => {
         setError(null);
         try {
@@ -233,62 +254,16 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
         }
       }}
     >
-      {/* Abas */}
-      <View style={styles.tabs}>
-        <Pressable
-          onPress={() => setTab('pending')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'pending' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.heading,
-              { fontSize: 13 },
-              tab === 'pending' && { color: colors.primary },
-            ]}
-          >
-            A comprar ({items.filter((i) => i.status === 'pending').length})
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('in_cart')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'in_cart' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.heading,
-              { fontSize: 13 },
-              tab === 'in_cart' && { color: colors.primary },
-            ]}
-          >
-            No carrinho ({items.filter((i) => i.status === 'in_cart').length})
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('bought')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'bought' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.heading,
-              { fontSize: 13 },
-              tab === 'bought' && { color: colors.primary },
-            ]}
-          >
-            Comprados
-          </Text>
-        </Pressable>
-      </View>
+      {/* Visões da lista */}
+      <Segmented
+        options={[
+          `A comprar (${items.filter((i) => i.status === 'pending').length})`,
+          `No carrinho (${items.filter((i) => i.status === 'in_cart').length})`,
+          'Comprados',
+        ]}
+        selected={(['pending', 'in_cart', 'bought'] as const).indexOf(tab)}
+        onChange={(i) => setTab((['pending', 'in_cart', 'bought'] as const)[i])}
+      />
 
       <ErrorText message={error} />
       {!!error && (
@@ -302,28 +277,16 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
 
       {/* Seletor de mês para o Histórico de Compras */}
       {tab === 'bought' && (
-        <View style={[styles.card, styles.row]}>
-          <Button title="‹" secondary onPress={() => shiftMonth(-1)} />
-          <Text accessibilityLabel="Mês do histórico de compras" style={styles.heading}>
-            {formatCompetence(month)}
-          </Text>
-          <Button title="›" secondary onPress={() => shiftMonth(1)} />
-        </View>
+        <MonthSwitcher
+          label={formatCompetence(month)}
+          onPrevious={() => shiftMonth(-1)}
+          onNext={() => shiftMonth(1)}
+        />
       )}
 
       {/* Adicionar ou Editar item */}
-      {!showAddForm ? (
-        <Button
-          title="+ Adicionar item à lista"
-          secondary
-          onPress={() => {
-            resetForm();
-            addRequestId.current = newRequestId();
-            setShowAddForm(true);
-          }}
-        />
-      ) : (
-        <View style={[styles.card, { borderColor: colors.primary }]}>
+      {!showAddForm ? null : (
+        <View style={styles.card}>
           <Text style={styles.heading}>
             {editingItem ? 'Editar Item de Compra' : 'Novo Item de Compra'}
           </Text>
@@ -369,7 +332,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
           />
           <Button
             title="Cancelar"
-            secondary
+            plain
             disabled={actionBusy}
             onPress={() => {
               resetForm();
