@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Switch, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -357,10 +357,38 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
     monthOccurrences.find((o) => o.id === selectedOccurrenceId) ||
     null;
 
+  // Menu "…": o que não é do dia a dia sai da tela principal.
+  const moreButton = (
+    <IconButton
+      icon="more"
+      label="Mais opções de tarefas"
+      onPress={() =>
+        showActions({
+          options: [
+            { label: 'Histórico do mês', onPress: () => setTab('history') },
+            { label: 'Gerenciar tarefas da casa', onPress: () => setTab('all') },
+            {
+              label: notificationsEnabled ? 'Desativar lembretes' : 'Ativar lembretes',
+              onPress: () => {
+                if (!togglingNotifications) void handleToggleNotifications();
+              },
+            },
+          ],
+        })
+      }
+    />
+  );
+
   return (
     <Page
-      title="Tarefas"
-      subtitle="Quem faz o quê, sem precisar perguntar."
+      title={tab === 'history' ? 'Histórico' : tab === 'all' ? 'Tarefas da casa' : 'Tarefas'}
+      subtitle={
+        tab === 'history'
+          ? 'O que foi feito em cada mês.'
+          : tab === 'all'
+            ? 'Edite ou desative as tarefas combinadas.'
+            : 'Quem faz o quê, sem precisar perguntar.'
+      }
       actions={
         <>
           <IconButton
@@ -371,6 +399,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
               setCreating(true);
             }}
           />
+          {moreButton}
           <AccountButton />
         </>
       }
@@ -397,41 +426,24 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
         }
       }}
     >
-      {/* Visões da tela */}
-      <Segmented
-        options={['Pendentes', 'Minhas', 'Histórico', 'Cadastradas']}
-        selected={['pending', 'mine', 'history', 'all'].indexOf(tab)}
-        onChange={(i) => setTab((['pending', 'mine', 'history', 'all'] as const)[i])}
-      />
-
-      {/* Preferência de Lembretes e Notificações */}
-      <Section
-        footer={
-          permissionDenied
-            ? 'A permissão de notificações do sistema está desativada neste aparelho. O aplicativo continua funcionando normalmente; ative nos Ajustes se quiser receber alertas.'
-            : undefined
-        }
-      >
-        <Row
-          icon="bell"
-          iconColor="#c8102e"
-          title="Lembretes de tarefas"
-          subtitle={
-            notificationsEnabled
-              ? 'Você receberá lembretes das tarefas atribuídas a você.'
-              : 'Os lembretes automáticos estão desativados.'
-          }
-          trailing={
-            <Switch
-              accessibilityLabel="Lembretes de tarefas"
-              value={notificationsEnabled}
-              disabled={togglingNotifications}
-              onValueChange={() => void handleToggleNotifications()}
-              trackColor={{ true: '#1e8e3e', false: colors.border }}
-            />
-          }
+      {/* Dia a dia: só duas visões. Histórico, gerenciar e lembretes ficam no menu "…". */}
+      {tab === 'pending' || tab === 'mine' ? (
+        <Segmented
+          options={['Da casa', 'Minhas']}
+          selected={tab === 'mine' ? 1 : 0}
+          onChange={(i) => setTab(i === 1 ? 'mine' : 'pending')}
         />
-      </Section>
+      ) : (
+        <Section>
+          <Row tint title="Voltar para as tarefas pendentes" onPress={() => setTab('pending')} />
+        </Section>
+      )}
+      {permissionDenied && notificationsEnabled && (
+        <Text style={styles.sub}>
+          As notificações estão desligadas nos ajustes do aparelho. Ative lá para receber os
+          lembretes.
+        </Text>
+      )}
 
       <ErrorText message={error} />
 
