@@ -16,6 +16,7 @@ import {
   Page,
   Row,
   Section,
+  Sheet,
   Segmented,
   useTheme,
 } from '@/ui/kit';
@@ -420,169 +421,157 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
 
       <ErrorText message={error} />
 
-      {/* Botão de Nova Tarefa / Formulário */}
-      {!creating ? null : (
-        <View style={[styles.card, { borderColor: colors.primary }]}>
-          <Text style={styles.heading}>{editingTaskId ? 'Editar Tarefa' : 'Nova Tarefa'}</Text>
-          <Field
-            label="Título da tarefa"
-            placeholder="Ex: Lavar a louça, Tirar o lixo"
-            value={title}
-            onChangeText={setTitle}
-          />
-          <Field
-            label="Descrição (opcional)"
-            placeholder="Orientações ou detalhes"
-            value={description}
-            onChangeText={setDescription}
-          />
+      {/* Nova tarefa / editar tarefa: folha sobre a tela */}
+      <Sheet
+        visible={creating}
+        title={editingTaskId ? 'Editar tarefa' : 'Nova tarefa'}
+        subtitle="Combine a rotina uma vez. A casa acompanha."
+        error={error}
+        onClose={() => {
+          if (!actionBusy) resetForm();
+        }}
+        action={actionBusy ? 'Salvando…' : editingTaskId ? 'Salvar' : 'Criar'}
+        actionDisabled={actionBusy}
+        onAction={() => void handleSaveTask()}
+      >
+        <Field
+          label="Título da tarefa"
+          placeholder="Ex: Lavar a louça, Tirar o lixo"
+          value={title}
+          onChangeText={setTitle}
+        />
+        <Field
+          label="Descrição (opcional)"
+          placeholder="Orientações ou detalhes"
+          value={description}
+          onChangeText={setDescription}
+        />
 
-          <Text style={styles.label}>Frequência da escala</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {(
-              [
-                { value: 'daily', label: 'Diária' },
-                { value: 'weekly', label: 'Semanal' },
-                { value: 'biweekly', label: 'Quinzenal' },
-                { value: 'monthly', label: 'Mensal' },
-                { value: 'custom', label: 'Personalizada' },
-              ] as const
-            ).map((opt) => (
-              <Button
-                key={opt.value}
-                title={opt.label}
-                secondary={frequency !== opt.value}
-                onPress={() => setFrequency(opt.value)}
-              />
-            ))}
-          </View>
-          {frequency === 'custom' && (
-            <Field
-              label="Repetir a cada quantos dias? (1 a 365)"
-              placeholder="Ex: 3"
-              value={customDays}
-              onChangeText={setCustomDays}
-              keyboardType="number-pad"
+        <Text style={styles.label}>Frequência da escala</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {(
+            [
+              { value: 'daily', label: 'Diária' },
+              { value: 'weekly', label: 'Semanal' },
+              { value: 'biweekly', label: 'Quinzenal' },
+              { value: 'monthly', label: 'Mensal' },
+              { value: 'custom', label: 'Personalizada' },
+            ] as const
+          ).map((opt) => (
+            <Button
+              key={opt.value}
+              title={opt.label}
+              secondary={frequency !== opt.value}
+              onPress={() => setFrequency(opt.value)}
             />
-          )}
+          ))}
+        </View>
+        {frequency === 'custom' && (
+          <Field
+            label="Repetir a cada quantos dias? (1 a 365)"
+            placeholder="Ex: 3"
+            value={customDays}
+            onChangeText={setCustomDays}
+            keyboardType="number-pad"
+          />
+        )}
 
-          <Text style={styles.label}>Ordem do rodízio (participantes)</Text>
-          <Text style={styles.sub}>
-            Selecione quem participa e ajuste a ordem da fila com as setas ↑ ↓:
-          </Text>
-          {activeMembers.map((m) => {
-            const orderIdx = selectedMembers.indexOf(m.userId);
-            const isSelected = orderIdx !== -1;
-            return (
-              <View
-                key={m.userId}
-                style={[
-                  styles.card,
-                  {
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                  },
-                  isSelected && { borderColor: colors.primary, backgroundColor: colors.soft },
-                ]}
+        <Text style={styles.label}>Ordem do rodízio (participantes)</Text>
+        <Text style={styles.sub}>
+          Selecione quem participa e ajuste a ordem da fila com as setas ↑ ↓:
+        </Text>
+        {activeMembers.map((m) => {
+          const orderIdx = selectedMembers.indexOf(m.userId);
+          const isSelected = orderIdx !== -1;
+          return (
+            <View
+              key={m.userId}
+              style={[
+                styles.card,
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                },
+                isSelected && { borderColor: colors.primary, backgroundColor: colors.soft },
+              ]}
+            >
+              <Pressable
+                onPress={() => toggleMemberSelection(m.userId)}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}
               >
-                <Pressable
-                  onPress={() => toggleMemberSelection(m.userId)}
-                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                >
-                  <Text style={[styles.heading, { flex: 1 }]} numberOfLines={1}>
-                    {isSelected ? `${orderIdx + 1}º · ` : ''}
-                    {m.displayName}
-                    {m.userId === user?.uid ? ' (você)' : ''}
-                  </Text>
-                </Pressable>
+                <Text style={[styles.heading, { flex: 1 }]} numberOfLines={1}>
+                  {isSelected ? `${orderIdx + 1}º · ` : ''}
+                  {m.displayName}
+                  {m.userId === user?.uid ? ' (você)' : ''}
+                </Text>
+              </Pressable>
 
-                {isSelected && selectedMembers.length > 1 && (
-                  <View style={{ flexDirection: 'row', gap: 4 }}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Subir ${m.displayName} na ordem`}
-                      disabled={orderIdx === 0}
-                      onPress={() => moveMemberInRotation(m.userId, -1)}
-                      style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 6,
-                        borderRadius: 6,
-                        backgroundColor: colors.surface,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        opacity: orderIdx === 0 ? 0.4 : 1,
-                      }}
-                    >
-                      <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↑</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Descer ${m.displayName} na ordem`}
-                      disabled={orderIdx === selectedMembers.length - 1}
-                      onPress={() => moveMemberInRotation(m.userId, 1)}
-                      style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 6,
-                        borderRadius: 6,
-                        backgroundColor: colors.surface,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        opacity: orderIdx === selectedMembers.length - 1 ? 0.4 : 1,
-                      }}
-                    >
-                      <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↓</Text>
-                    </Pressable>
-                  </View>
-                )}
-
-                <Pressable
-                  onPress={() => toggleMemberSelection(m.userId)}
-                  style={{
-                    backgroundColor: isSelected ? colors.primary : colors.surface,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 8,
-                    borderWidth: isSelected ? 0 : 1,
-                    borderColor: colors.border,
-                  }}
-                >
-                  <Text
+              {isSelected && selectedMembers.length > 1 && (
+                <View style={{ flexDirection: 'row', gap: 4 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Subir ${m.displayName} na ordem`}
+                    disabled={orderIdx === 0}
+                    onPress={() => moveMemberInRotation(m.userId, -1)}
                     style={{
-                      color: isSelected ? colors.onPrimary : colors.muted,
-                      fontWeight: '700',
-                      fontSize: 12,
+                      paddingHorizontal: 8,
+                      paddingVertical: 6,
+                      borderRadius: 6,
+                      backgroundColor: colors.surface,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      opacity: orderIdx === 0 ? 0.4 : 1,
                     }}
                   >
-                    {isSelected ? 'Incluído' : 'Adicionar'}
-                  </Text>
-                </Pressable>
-              </View>
-            );
-          })}
+                    <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↑</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Descer ${m.displayName} na ordem`}
+                    disabled={orderIdx === selectedMembers.length - 1}
+                    onPress={() => moveMemberInRotation(m.userId, 1)}
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 6,
+                      borderRadius: 6,
+                      backgroundColor: colors.surface,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      opacity: orderIdx === selectedMembers.length - 1 ? 0.4 : 1,
+                    }}
+                  >
+                    <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↓</Text>
+                  </Pressable>
+                </View>
+              )}
 
-          <Button
-            title={
-              actionBusy
-                ? 'Salvando...'
-                : editingTaskId
-                  ? 'Salvar alterações'
-                  : 'Criar tarefa com rodízio'
-            }
-            disabled={actionBusy}
-            onPress={() => void handleSaveTask()}
-          />
-          <Button
-            title="Cancelar"
-            secondary
-            disabled={actionBusy}
-            onPress={() => {
-              resetForm();
-            }}
-          />
-        </View>
-      )}
+              <Pressable
+                onPress={() => toggleMemberSelection(m.userId)}
+                style={{
+                  backgroundColor: isSelected ? colors.primary : colors.surface,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  borderWidth: isSelected ? 0 : 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <Text
+                  style={{
+                    color: isSelected ? colors.onPrimary : colors.muted,
+                    fontWeight: '700',
+                    fontSize: 12,
+                  }}
+                >
+                  {isSelected ? 'Incluído' : 'Adicionar'}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+      </Sheet>
 
       {/* Detalhes da Ocorrência Selecionada */}
       {selectedOccurrence && tab !== 'all' && (
