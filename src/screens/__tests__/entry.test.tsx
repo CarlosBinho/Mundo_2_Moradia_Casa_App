@@ -55,7 +55,7 @@ test('permite alternar login e cadastro e voltar sem enviar credenciais', () => 
   const ui = render(<Entry />);
   fireEvent.press(ui.getByText('Já tenho uma conta'));
   fireEvent.changeText(ui.getByLabelText('E-mail'), 'ana@example.test');
-  expect(ui.getByText('Voltar')).toBeTruthy();
+  expect(ui.getByLabelText('Voltar')).toBeTruthy();
   fireEvent.press(ui.getByText('Não tenho conta — criar conta'));
   expect(ui.getByLabelText('Seu nome')).toBeTruthy();
   expect(ui.getByLabelText('E-mail').props.value).toBe('ana@example.test');

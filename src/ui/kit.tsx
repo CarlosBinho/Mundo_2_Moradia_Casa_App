@@ -12,15 +12,52 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { DesignIcon } from './DesignIcon';
+import { DesignIcon, IconName } from './DesignIcon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemePreference } from './theme';
 export { useTheme };
+/** Botão redondo com ícone, usado na barra de navegação (voltar, +, avisos). */
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  size = 44,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  size?: number;
+}) {
+  const { colors, mode } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={size < 44 ? (44 - size) / 2 : 0}
+      style={({ pressed }) => ({
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <DesignIcon name={icon} size={icon === 'back' || icon === 'next' ? 20 : 22} />
+    </Pressable>
+  );
+}
+
 export function Page({
   title,
   subtitle,
   children,
   back,
+  actions,
   onRefresh,
   refreshing,
 }: {
@@ -28,6 +65,8 @@ export function Page({
   subtitle?: string;
   children: React.ReactNode;
   back?: () => void;
+  /** Botões no canto superior direito (ex.: + e avisos). */
+  actions?: React.ReactNode;
   onRefresh?: () => Promise<void> | void;
   refreshing?: boolean;
 }) {
@@ -43,7 +82,7 @@ export function Page({
     }
   }, [onRefresh]);
   return (
-    <SafeAreaView style={styles.page}>
+    <SafeAreaView style={styles.page} edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -63,33 +102,17 @@ export function Page({
             ) : undefined
           }
         >
-          {back ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Voltar"
-              onPress={back}
-              style={{
-                minHeight: 44,
-                minWidth: 44,
-                flexDirection: 'row',
-                alignItems: 'center',
-                alignSelf: 'flex-start',
-                gap: 8,
-              }}
-            >
-              <DesignIcon name="back" />
-              <Text style={styles.label}>Voltar</Text>
-            </Pressable>
-          ) : (
-            <View style={[styles.row, { justifyContent: 'flex-start' }]}>
-              <DesignIcon name="brand" />
-              <Text style={styles.heading}>moradia</Text>
-            </View>
-          )}
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
-          {subtitle && <Text style={styles.sub}>{subtitle}</Text>}
+          {/* Barra de navegação: voltar à esquerda e ações à direita, como no iOS. */}
+          <View style={[styles.row, { minHeight: 52 }]}>
+            {back ? <IconButton icon="back" label="Voltar" onPress={back} /> : <View />}
+            {actions ? <View style={[styles.row, { gap: 10 }]}>{actions}</View> : null}
+          </View>
+          <View style={{ gap: 4, marginTop: -8 }}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {title}
+            </Text>
+            {subtitle && <Text style={styles.sub}>{subtitle}</Text>}
+          </View>
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
