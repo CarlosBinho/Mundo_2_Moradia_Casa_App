@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import {
+  Badge,
   Button,
   Busy,
   ErrorText,
@@ -344,7 +345,8 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
       {/* Ações em lote */}
       {!busy && tab === 'in_cart' && filteredActiveItems.length > 0 && (
         <Button
-          title={`✓ Finalizar carrinho (${filteredActiveItems.length}) e lançar despesa`}
+          title={`Finalizar carrinho (${filteredActiveItems.length}) e lançar despesa`}
+          icon="checkmark"
           disabled={actionBusy}
           onPress={() => void handleConfirmAndCreateExpense(filteredActiveItems)}
         />
@@ -385,15 +387,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                   <Text style={[styles.heading, { flex: 1 }]}>
                     {boughtQty}x {item.name}
                   </Text>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: '600',
-                      color: colors.success,
-                    }}
-                  >
-                    Comprado
-                  </Text>
+                  <Badge text="Comprado" tone="success" />
                 </View>
 
                 {!!item.notes && <Text style={styles.sub}>Obs: {item.notes}</Text>}
@@ -423,7 +417,8 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                   />
                   {isCurrentlyBought && (
                     <Button
-                      title="↻ Adicionar à lista novamente"
+                      title="Adicionar à lista novamente"
+                      icon="repeat"
                       secondary
                       disabled={actionBusy}
                       onPress={() => void handleStatusChange(item, 'pending')}
@@ -431,6 +426,7 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                   )}
                   <Button
                     title="Excluir item"
+                    plain
                     danger
                     disabled={actionBusy}
                     onPress={() => void handleDelete(item.id)}
@@ -455,15 +451,10 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
               <Text style={[styles.heading, { flex: 1 }]}>
                 {item.quantity}x {item.name}
               </Text>
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: '600',
-                  color: item.status === 'in_cart' ? colors.warning : colors.primary,
-                }}
-              >
-                {item.status === 'in_cart' ? 'No carrinho' : 'Pendente'}
-              </Text>
+              <Badge
+                text={item.status === 'in_cart' ? 'No carrinho' : 'Pendente'}
+                tone={item.status === 'in_cart' ? 'warning' : 'neutral'}
+              />
             </View>
 
             {!!item.notes && <Text style={styles.sub}>Obs: {item.notes}</Text>}
@@ -487,7 +478,8 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
             <View style={{ marginTop: 8, gap: 8 }}>
               {item.status === 'pending' && (
                 <Button
-                  title="🛒 Colocar no carrinho"
+                  title="Colocar no carrinho"
+                  icon="cart"
                   disabled={actionBusy}
                   onPress={() => void handleStatusChange(item, 'in_cart')}
                 />
@@ -496,7 +488,8 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
               {item.status === 'in_cart' && (
                 <>
                   <Button
-                    title="✓ Confirmar compra"
+                    title="Confirmar compra"
+                    icon="checkmark"
                     disabled={actionBusy}
                     onPress={() => void handleStatusChange(item, 'bought')}
                   />
@@ -507,8 +500,8 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
                     onPress={() => void handleConfirmAndCreateExpense([item])}
                   />
                   <Button
-                    title="↩ Voltar para pendente"
-                    secondary
+                    title="Voltar para pendente"
+                    plain
                     disabled={actionBusy}
                     onPress={() => void handleStatusChange(item, 'pending')}
                   />
@@ -517,13 +510,15 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
 
               <Button
                 title="Editar item"
-                secondary
+                icon="pencil"
+                plain
                 disabled={actionBusy}
                 onPress={() => startEditItem(item)}
               />
 
               <Button
                 title="Excluir item"
+                plain
                 danger
                 disabled={actionBusy}
                 onPress={() => void handleDelete(item.id)}
