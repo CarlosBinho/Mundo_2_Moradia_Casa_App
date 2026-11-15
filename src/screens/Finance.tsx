@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, usePreventRemove } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -701,74 +701,92 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
             <Text style={{ fontSize: 17, color: colors.primary }}>{recipientName}</Text>
             <DesignIcon name="dropdown" color={colors.primary} />
           </Pressable>
-          {frozen ? (
-            <Text style={styles.sub}>
-              Há pagamentos registrados. Apenas título e data podem ser alterados.
-            </Text>
-          ) : (
-            <>
-              <Text style={styles.heading}>Quanto ainda falta pagar?</Text>
-              <Text style={styles.sub}>
-                Marque quem participa da divisão. Zero significa que não há cobrança pendente.
-              </Text>
-              <Button title="Sugerir divisão igual do total" plain onPress={equal} />
-            </>
-          )}
-          {members.map((m) => (
-            <View key={m.userId} style={styles.card}>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected.includes(m.userId), disabled: frozen }}
-                disabled={frozen}
-                onPress={() => {
-                  setSelected((s) =>
-                    s.includes(m.userId) ? s.filter((x) => x !== m.userId) : [...s, m.userId],
-                  );
-                  changed();
-                }}
-              >
-                <View style={[styles.row, { justifyContent: 'flex-start' }]}>
-                  {selected.includes(m.userId) ? (
-                    <View
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: 12,
-                        backgroundColor: colors.primary,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <DesignIcon
-                        name="checkmark"
-                        size={15}
-                        color={colors.onPrimary}
-                        strokeWidth={3}
-                      />
-                    </View>
-                  ) : (
-                    <DesignIcon name="circle" size={24} color={colors.muted} />
-                  )}
-                  <Text style={styles.heading}>
-                    {m.displayName}
-                    {recipient === m.userId ? ' · recebe' : ''}
-                  </Text>
-                </View>
-              </Pressable>
-              {selected.includes(m.userId) && (
-                <Field
-                  label={`${frozen ? 'Valor pendente inicial' : 'Valor pendente'} de ${m.displayName} (R$)`}
-                  value={recipient === m.userId ? '0,00' : amounts[m.userId] || '0,00'}
-                  editable={!frozen && recipient !== m.userId}
-                  keyboardType="decimal-pad"
-                  onChangeText={(v) => {
-                    setAmounts((a) => ({ ...a, [m.userId]: v }));
-                    changed();
+          <Section
+            header="Quanto cada um ainda paga"
+            footer={
+              frozen
+                ? 'Há pagamentos registrados. Só o título e a data podem ser alterados.'
+                : 'Toque no nome para tirar alguém da divisão. Deixe 0,00 para quem não deve nada.'
+            }
+          >
+            {members.map((m) => {
+              const on = selected.includes(m.userId);
+              const receives = recipient === m.userId;
+              return (
+                <View
+                  key={m.userId}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    minHeight: 52,
+                    paddingRight: 16,
                   }}
-                />
-              )}
-            </View>
-          ))}
+                >
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${m.displayName} participa da divisão`}
+                    accessibilityState={{ checked: on, disabled: frozen }}
+                    disabled={frozen}
+                    onPress={() => {
+                      setSelected((s) =>
+                        s.includes(m.userId) ? s.filter((x) => x !== m.userId) : [...s, m.userId],
+                      );
+                      changed();
+                    }}
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 12,
+                      minHeight: 52,
+                      paddingLeft: 16,
+                    }}
+                  >
+                    <DesignIcon
+                      name={on ? 'check' : 'circle'}
+                      size={26}
+                      color={on ? colors.primary : colors.muted}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 17, color: on ? colors.ink : colors.muted }}>
+                        {m.displayName}
+                      </Text>
+                      {receives && on ? (
+                        <Text style={{ fontSize: 13, color: colors.muted }}>
+                          Recebe os pagamentos
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                  {on && (
+                    <TextInput
+                      accessibilityLabel={`Valor pendente de ${m.displayName} (R$)`}
+                      // Campo vazio mostra a dica 0,00: dá para apagar e digitar sem o valor voltar.
+                      value={receives ? '0,00' : (amounts[m.userId] ?? '')}
+                      placeholder="0,00"
+                      placeholderTextColor={colors.muted}
+                      editable={!frozen && !receives}
+                      selectTextOnFocus
+                      keyboardType="decimal-pad"
+                      onChangeText={(v) => {
+                        setAmounts((a) => ({ ...a, [m.userId]: v }));
+                        changed();
+                      }}
+                      style={{
+                        minWidth: 96,
+                        minHeight: 44,
+                        textAlign: 'right',
+                        fontSize: 17,
+                        color: frozen || receives ? colors.muted : colors.ink,
+                        fontVariant: ['tabular-nums'],
+                      }}
+                    />
+                  )}
+                </View>
+              );
+            })}
+            {!frozen && <Row tint title="Dividir o total igualmente" onPress={equal} />}
+          </Section>
         </>
       )}
       {actionSheet}
