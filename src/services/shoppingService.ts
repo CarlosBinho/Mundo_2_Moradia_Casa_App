@@ -122,9 +122,16 @@ export const addShoppingItem = async (params: AddItemParams): Promise<ShoppingIt
     : doc(collection(db, SHOPPING_COLLECTION));
 
   if (deterministicId) {
-    const existingSnap = await getDoc(itemRef);
-    if (existingSnap.exists()) {
-      return docToShoppingItem(itemRef.id, existingSnap.data());
+    // Evita item duplicado em envio repetido. Para um item que ainda não existe, as regras
+    // do Firestore negam a leitura (não há casa para conferir): isso não é falta de
+    // permissão para criar, então seguimos para a gravação.
+    try {
+      const existingSnap = await getDoc(itemRef);
+      if (existingSnap.exists()) {
+        return docToShoppingItem(itemRef.id, existingSnap.data());
+      }
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'permission-denied') throw e;
     }
   }
 
