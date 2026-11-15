@@ -20,7 +20,6 @@ import {
   useTheme,
 } from '@/ui/kit';
 import { DesignIcon, IconName } from '@/ui/DesignIcon';
-import { roundedFont } from '@/ui/theme';
 import { Avatar } from '@/ui/Avatar';
 import { getMemberBalance } from '@/services/expenseService';
 import { leaveHouse, updateHouseName, voteDeleteHouse } from '@/services/houseService';
@@ -34,7 +33,7 @@ import { formatCurrency, formatDate } from '@/utils/formatters';
 export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>) {
   const { colors } = useTheme();
   const { user } = useAuth();
-  const { house, members, refresh } = useSession();
+  const { house, refresh } = useSession();
 
   const [balance, setBalance] = useState<MemberBalance | null>(null);
   const [taskOccurrences, setTaskOccurrences] = useState<TaskOccurrence[]>([]);
@@ -101,7 +100,7 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
   return (
     <Page
       title={`Oi, ${firstName}`}
-      subtitle="Tudo o que precisa da sua atenção."
+      subtitle={`${house.name} · o que precisa da sua atenção.`}
       actions={
         <Pressable
           accessibilityRole="button"
@@ -116,66 +115,58 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
         await Promise.all([refresh(), fetchHomeData()]);
       }}
     >
-      {/* Casa */}
-      <Section>
-        <Row
-          icon="house"
-          title={house.name}
-          subtitle={`${members.length} ${members.length === 1 ? 'morador' : 'moradores'}`}
-          onPress={() => navigation.navigate('House')}
-        />
-      </Section>
-
-      {/* Seu dia na casa */}
-      <Section header="Seu dia na casa">
-        {nextTask ? (
-          <Row
-            leading={<IconTile icon="clock" color="#b85410" />}
-            title={
-              myPendingTasks.length > 1
-                ? `Você tem ${myPendingTasks.length} tarefas pendentes`
-                : 'Você tem 1 tarefa pendente'
-            }
-            subtitle={`Próximo prazo: ${formatDate(nextTask.dueDate)}`}
-            onPress={() => navigation.navigate('Tasks', { create: Date.now() })}
-          />
-        ) : (
-          <Row
-            icon="check"
-            iconColor="#1e7f3c"
-            title={taskOccurrences.length > 0 ? 'Você está em dia' : 'Nenhuma tarefa cadastrada'}
-            subtitle={
-              taskOccurrences.length > 0
-                ? `${taskOccurrences.length} tarefas ativas na casa`
-                : 'Crie a primeira tarefa da casa.'
-            }
-            onPress={() => navigation.navigate('Tasks')}
-          />
-        )}
-      </Section>
-
-      {/* Resumo financeiro e compras */}
+      {/* Só o que pede atenção agora; o que está em dia não ocupa espaço. */}
       {balance ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-          <SummaryCard
-            caption="Falta te pagarem"
-            value={formatCurrency(balance.totalReceivable || 0)}
-            link="Ver pagamentos"
-            onPress={() => navigation.navigate('Accounts')}
-          />
-          <SummaryCard
-            caption="Você precisa pagar"
-            value={formatCurrency(balance.remaining)}
-            link="Ver contas"
-            onPress={() => navigation.navigate('Accounts')}
-          />
-          <SummaryCard
-            caption="Falta comprar"
-            value={pendingShoppingCount === 1 ? '1 item' : `${pendingShoppingCount} itens`}
-            link="Abrir lista"
-            onPress={() => navigation.navigate('Shopping', { create: Date.now() })}
-          />
-        </View>
+        <Section header="Para hoje">
+          {nextTask ? (
+            <Row
+              leading={<IconTile icon="clock" color="#b85410" />}
+              title={
+                myPendingTasks.length > 1
+                  ? `${myPendingTasks.length} tarefas suas pendentes`
+                  : '1 tarefa sua pendente'
+              }
+              subtitle={`Próximo prazo: ${formatDate(nextTask.dueDate)}`}
+              onPress={() => navigation.navigate('Tasks')}
+            />
+          ) : null}
+          {balance.remaining > 0 ? (
+            <Row
+              icon="wallet"
+              title="Você precisa pagar"
+              value={formatCurrency(balance.remaining)}
+              onPress={() => navigation.navigate('Accounts')}
+            />
+          ) : null}
+          {(balance.totalReceivable || 0) > 0 ? (
+            <Row
+              icon="wallet"
+              iconColor="#1e7f3c"
+              title="Falta te pagarem"
+              value={formatCurrency(balance.totalReceivable || 0)}
+              onPress={() => navigation.navigate('Accounts')}
+            />
+          ) : null}
+          {pendingShoppingCount > 0 ? (
+            <Row
+              leading={<IconTile icon="cart" color="#b85410" />}
+              title="Falta comprar"
+              value={pendingShoppingCount === 1 ? '1 item' : `${pendingShoppingCount} itens`}
+              onPress={() => navigation.navigate('Shopping')}
+            />
+          ) : null}
+          {!nextTask &&
+          balance.remaining <= 0 &&
+          (balance.totalReceivable || 0) <= 0 &&
+          pendingShoppingCount === 0 ? (
+            <Row
+              icon="check"
+              iconColor="#1e7f3c"
+              title="Tudo em dia"
+              subtitle="Nenhuma tarefa, conta ou compra pendente para você."
+            />
+          ) : null}
+        </Section>
       ) : error ? (
         <>
           <ErrorText message={error} />
@@ -186,7 +177,7 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
       )}
 
       {/* Atalhos */}
-      <Section header="Adicionar à casa">
+      <Section header="Adicionar">
         <View style={{ flexDirection: 'row' }}>
           <QuickAction
             icon="wallet"
@@ -198,62 +189,17 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
             icon="check"
             color="#1e7f3c"
             label="Tarefa"
-            onPress={() => navigation.navigate('Tasks')}
+            onPress={() => navigation.navigate('Tasks', { create: Date.now() })}
           />
           <QuickAction
             icon="cart"
             color="#b85410"
             label="Item de compra"
-            onPress={() => navigation.navigate('Shopping')}
+            onPress={() => navigation.navigate('Shopping', { create: Date.now() })}
           />
         </View>
       </Section>
     </Page>
-  );
-}
-
-function SummaryCard({
-  caption,
-  value,
-  link,
-  onPress,
-}: {
-  caption: string;
-  value: string;
-  link: string;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexGrow: 1,
-        flexBasis: 150,
-        backgroundColor: colors.surface,
-        borderRadius: 16,
-        padding: 16,
-        gap: 2,
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <Text style={{ fontSize: 13, color: colors.muted }}>{caption}</Text>
-      <Text
-        style={{
-          ...roundedFont,
-          fontSize: 26,
-          fontWeight: '700',
-          color: colors.ink,
-          fontVariant: ['tabular-nums'],
-        }}
-      >
-        {value}
-      </Text>
-      <Text style={{ fontSize: 13, fontWeight: '500', color: colors.primary, marginTop: 4 }}>
-        {link} ›
-      </Text>
-    </Pressable>
   );
 }
 
