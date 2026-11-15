@@ -14,7 +14,7 @@ import {
   TextInputProps,
   View,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DesignIcon, IconName } from './DesignIcon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemePreference } from './theme';
@@ -45,6 +45,7 @@ export function Page({
   refreshing,
   sheet,
   hero,
+  add,
 }: {
   title: string;
   subtitle?: string;
@@ -58,9 +59,25 @@ export function Page({
   sheet?: SheetBar;
   /** Conteúdo acima do título (ex.: a marca na tela de boas-vindas). */
   hero?: React.ReactNode;
+  /**
+   * Ação principal de criar (ex.: Nova despesa). No iOS vira o botão + da barra;
+   * no Android vira o botão flutuante (FAB) do Material 3.
+   */
+  add?: { label: string; onPress: () => void };
 }) {
   const { styles, colors } = useTheme();
   const inTabs = React.useContext(TabInsetContext);
+  const insets = useSafeAreaInsets();
+  const android = Platform.OS === 'android';
+  const barActions =
+    add && !android ? (
+      <>
+        <IconButton icon="plus" label={add.label} onPress={add.onPress} />
+        {actions}
+      </>
+    ) : (
+      actions
+    );
   const [internalRefreshing, setInternalRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     if (!onRefresh) return;
@@ -79,7 +96,11 @@ export function Page({
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.content, inTabs && { paddingBottom: 120 }]}
+          contentContainerStyle={[
+            styles.content,
+            inTabs && { paddingBottom: 120 },
+            add && android && { paddingBottom: inTabs ? 200 : 104 },
+          ]}
           refreshControl={
             onRefresh ? (
               <RefreshControl
@@ -99,7 +120,7 @@ export function Page({
               {/* Barra de navegação: voltar à esquerda e ações à direita, como no iOS. */}
               <View style={[styles.row, { minHeight: 52 }]}>
                 {back ? <IconButton icon="back" label="Voltar" onPress={back} /> : <View />}
-                {actions ? <View style={[styles.row, { gap: 10 }]}>{actions}</View> : null}
+                {barActions ? <View style={[styles.row, { gap: 10 }]}>{barActions}</View> : null}
               </View>
               {hero}
               <View style={{ gap: 4, marginTop: -8 }}>
@@ -113,6 +134,13 @@ export function Page({
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
+      {add && android ? (
+        <Fab
+          label={add.label}
+          onPress={add.onPress}
+          bottom={(inTabs ? 80 + insets.bottom : insets.bottom) + 16}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -209,6 +237,35 @@ export function Sheet({
         </SafeAreaView>
       </SafeAreaProvider>
     </Modal>
+  );
+}
+/** Botão flutuante estendido do Material 3 (só Android). */
+function Fab({ label, onPress, bottom }: { label: string; onPress: () => void; bottom: number }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      android_ripple={{ color: 'rgba(255,255,255,0.24)' }}
+      style={{
+        position: 'absolute',
+        right: 16,
+        bottom,
+        height: 56,
+        paddingHorizontal: 20,
+        borderRadius: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        overflow: 'hidden',
+        backgroundColor: colors.primary,
+        elevation: 6,
+      }}
+    >
+      <DesignIcon name="plus" size={24} color={colors.onPrimary} strokeWidth={2.2} />
+      <Text style={{ fontSize: 15, fontWeight: '600', color: colors.onPrimary }}>{label}</Text>
+    </Pressable>
   );
 }
 
