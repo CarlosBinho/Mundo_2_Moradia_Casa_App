@@ -166,7 +166,15 @@ function SheetHeader({
         <Text
           accessibilityRole="header"
           numberOfLines={1}
-          style={[styles.heading, { flex: 1, textAlign: 'center' }]}
+          style={[
+            styles.heading,
+            // Android (diálogo em tela cheia): título alinhado ao início, junto do X.
+            {
+              flex: 1,
+              textAlign: Platform.OS === 'android' ? 'left' : 'center',
+              fontSize: Platform.OS === 'android' ? 20 : 17,
+            },
+          ]}
         >
           {title}
         </Text>
