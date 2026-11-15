@@ -33,9 +33,14 @@ function hairPath(hair: Hair, color: string) {
  * Avatar ilustrado do morador. A cor e o penteado vêm do id da pessoa, então cada
  * morador mantém sempre o mesmo avatar em todas as telas.
  */
+/** Cores do avatar de um morador: [fundo claro, cor forte]. */
+export function avatarColors(id: string): [string, string] {
+  return palettes[hash(id) % palettes.length];
+}
+
 export function Avatar({ id, name, size = 40 }: { id: string; name: string; size?: number }) {
   const h = hash(id);
-  const [bg, fg] = palettes[h % palettes.length];
+  const [bg, fg] = avatarColors(id);
   const hair = hairs[Math.floor(h / palettes.length) % hairs.length];
   const xml =
     `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">` +
