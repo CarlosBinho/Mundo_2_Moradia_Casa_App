@@ -29,6 +29,8 @@ import { inputDate, moneyInput, moneyText } from '@/utils/input';
 import { calculateEqualSplit, validateSplits } from '@/utils/splitCalculator';
 import { newRequestId } from '@/services/api';
 import { DesignIcon } from '@/ui/DesignIcon';
+import { EmptyState } from '@/ui/EmptyState';
+import { PaidChart } from '@/ui/PaidChart';
 export type MainRoutes = {
   Home: undefined;
   Accounts: undefined;
@@ -42,7 +44,7 @@ type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;
 export function Accounts({ navigation }: Props<'Accounts'>) {
   const { styles } = useTheme();
   const { user } = useAuth();
-  const { house, refresh } = useSession();
+  const { house, members, refresh } = useSession();
   const [month, setMonth] = useState(getCurrentCompetence()),
     [tab, setTab] = useState<'expenses' | 'pending'>('expenses');
   const [items, setItems] = useState<Expense[]>([]),
@@ -137,6 +139,26 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
           <ErrorText message={error} />
           <Button title="Tentar novamente" secondary onPress={() => setRevision((x) => x + 1)} />
         </>
+      ) : visible.length === 0 ? (
+        tab === 'expenses' ? (
+          <EmptyState
+            illustration="contas"
+            title={`Nenhuma despesa em ${formatCompetence(month).split(' ')[0].toLowerCase()}`}
+            message="Quando alguém pagar uma conta da casa, registre aqui para dividir com todo mundo."
+          >
+            <Button
+              title="Registrar despesa"
+              icon="plus"
+              onPress={() => navigation.navigate('Form')}
+            />
+          </EmptyState>
+        ) : (
+          <EmptyState
+            illustration="pago"
+            title="Tudo pago por aqui"
+            message="Ninguém deve nada a ninguém. Quando houver um valor a pagar, ele aparece aqui."
+          />
+        )
       ) : (
         <>
           <View style={styles.card}>
@@ -149,28 +171,27 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
               )}
             </Text>
           </View>
-          {visible.length > 0 ? (
-            <Section header={tab === 'expenses' ? 'Despesas' : 'Com valores a pagar'}>
-              {visible.map((d) => (
-                <Row
-                  key={d.expense.id}
-                  title={d.expense.title}
-                  subtitle={`${formatDate(d.expense.date)} · ${
-                    expenses.pending(d) > 0
-                      ? `${formatCurrency(expenses.pending(d))} ainda a pagar`
-                      : 'Nada pendente'
-                  }`}
-                  value={formatCurrency(
-                    tab === 'expenses' ? d.expense.totalCents : expenses.pending(d),
-                  )}
-                  onPress={() => navigation.navigate('Detail', { expenseId: d.expense.id })}
-                />
-              ))}
+          <Section header={tab === 'expenses' ? 'Despesas' : 'Com valores a pagar'}>
+            {visible.map((d) => (
+              <Row
+                key={d.expense.id}
+                title={d.expense.title}
+                subtitle={`${formatDate(d.expense.date)} · ${
+                  expenses.pending(d) > 0
+                    ? `${formatCurrency(expenses.pending(d))} ainda a pagar`
+                    : 'Nada pendente'
+                }`}
+                value={formatCurrency(
+                  tab === 'expenses' ? d.expense.totalCents : expenses.pending(d),
+                )}
+                onPress={() => navigation.navigate('Detail', { expenseId: d.expense.id })}
+              />
+            ))}
+          </Section>
+          {tab === 'expenses' && (
+            <Section header="Quem pagou este mês">
+              <PaidChart expenses={items} members={members} currentUserId={user?.uid} />
             </Section>
-          ) : (
-            <Text style={[styles.sub, { textAlign: 'center' }]}>
-              {tab === 'expenses' ? 'Nenhuma despesa neste mês.' : 'Nenhum pagamento pendente.'}
-            </Text>
           )}
         </>
       )}
