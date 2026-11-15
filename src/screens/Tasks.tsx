@@ -389,16 +389,15 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
             ? 'Edite ou desative as tarefas combinadas.'
             : 'Quem faz o quê, sem precisar perguntar.'
       }
+      add={{
+        label: 'Nova tarefa',
+        onPress: () => {
+          resetForm();
+          setCreating(true);
+        },
+      }}
       actions={
         <>
-          <IconButton
-            icon="plus"
-            label="Nova tarefa"
-            onPress={() => {
-              resetForm();
-              setCreating(true);
-            }}
-          />
           {moreButton}
           <AccountButton />
         </>
