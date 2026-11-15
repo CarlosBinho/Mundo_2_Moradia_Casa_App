@@ -13,6 +13,7 @@ import {
   ErrorText,
   Field,
   IconTile,
+  ListHeader,
   Page,
   Row,
   Section,
@@ -524,9 +525,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       </Section>
 
       <View style={{ marginTop: 16, gap: 12 }}>
-        <Text style={[styles.label, { textTransform: 'uppercase', marginLeft: 16 }]}>
-          Meus dados
-        </Text>
+        <ListHeader text="Meus dados" />
         <Field
           label="Seu nome"
           placeholder="Como os moradores verão você"

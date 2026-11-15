@@ -181,7 +181,8 @@ function SheetHeader({
         {sheet.action && sheet.onAction ? (
           <BarButton
             title={sheet.action}
-            prominent
+            // iOS 26: cápsula na cor do app. Android: botão de texto do diálogo em tela cheia.
+            prominent={Platform.OS !== 'android'}
             disabled={sheet.actionDisabled}
             onPress={sheet.onAction}
           />
@@ -463,6 +464,40 @@ export function Badge({ text, tone = 'tint' }: { text: string; tone?: BadgeTone 
   );
 }
 
+/**
+ * Cabeçalho de lista. iOS: texto pequeno em caixa alta e cinza.
+ * Android: subtítulo do Material 3, em caixa normal e na cor do app.
+ */
+export function ListHeader({ text }: { text: string }) {
+  const { colors } = useTheme();
+  const android = Platform.OS === 'android';
+  return (
+    <Text
+      accessibilityRole="header"
+      style={
+        android
+          ? {
+              fontSize: 14,
+              fontWeight: '600',
+              color: colors.primary,
+              marginLeft: 16,
+              marginBottom: 8,
+            }
+          : {
+              fontSize: 13,
+              color: colors.muted,
+              textTransform: 'uppercase',
+              letterSpacing: 0.2,
+              marginLeft: 16,
+              marginBottom: 7,
+            }
+      }
+    >
+      {text}
+    </Text>
+  );
+}
+
 /** Lista agrupada (inset grouped): cabeçalho, linhas separadas e rodapé. */
 export function Section({
   header,
@@ -477,21 +512,14 @@ export function Section({
   const items = React.Children.toArray(children).filter(Boolean);
   return (
     <View>
-      {header && (
-        <Text
-          style={{
-            fontSize: 13,
-            color: colors.muted,
-            textTransform: 'uppercase',
-            letterSpacing: 0.2,
-            marginLeft: 16,
-            marginBottom: 7,
-          }}
-        >
-          {header}
-        </Text>
-      )}
-      <View style={{ backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden' }}>
+      {header && <ListHeader text={header} />}
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderRadius: Platform.OS === 'android' ? 12 : 16,
+          overflow: 'hidden',
+        }}
+      >
         {items.map((child, i) => (
           <View key={i}>
             {i > 0 && (
