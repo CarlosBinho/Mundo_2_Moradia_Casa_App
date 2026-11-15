@@ -419,7 +419,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
   );
 }
 export function ExpenseForm({ route, navigation }: Props<'Form'>) {
-  const { styles } = useTheme();
+  const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members } = useSession();
   const [original, setOriginal] = useState<expenses.ExpenseDetail | null>(null),
@@ -566,30 +566,28 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
         <Text style={styles.sub}>Não foi possível carregar. Volte e abra a despesa novamente.</Text>
       ) : review ? (
         <>
-          <View style={styles.card}>
-            <Text style={styles.heading}>{title}</Text>
+          <View style={[styles.card, { padding: 20, gap: 2 }]}>
+            <Text style={styles.sub}>{title} · total</Text>
             <Text style={styles.amount}>{formatCurrency(values().totalCents)}</Text>
-            <Text style={styles.sub}>
-              {date} · {recipientName}
+            <Text style={[styles.sub, { marginTop: 4 }]}>
+              {date} · Quem recebe: {recipientName}
             </Text>
-            {values().splits.map((s) => (
-              <Text key={s.memberId} style={styles.sub}>
-                {members.find((m) => m.userId === s.memberId)?.displayName}:{' '}
-                {formatCurrency(s.amountCents)} inicialmente pendentes
-              </Text>
-            ))}
           </View>
+          <Section header="Valores que ainda precisam ser pagos">
+            {values().splits.map((s) => (
+              <Row
+                key={s.memberId}
+                title={members.find((m) => m.userId === s.memberId)?.displayName ?? ''}
+                value={formatCurrency(s.amountCents)}
+              />
+            ))}
+          </Section>
           <Button
             title={busy ? 'Salvando…' : 'Salvar despesa'}
             disabled={busy}
             onPress={() => void save()}
           />
-          <Button
-            title="Voltar e editar"
-            secondary
-            disabled={busy}
-            onPress={() => setReview(false)}
-          />
+          <Button title="Voltar e editar" plain disabled={busy} onPress={() => setReview(false)} />
         </>
       ) : (
         <>
@@ -630,25 +628,33 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
             onPress={() => setPicker(!picker)}
             style={[styles.input, styles.row]}
           >
-            <Text style={styles.sub}>{recipientName}</Text>
-            <DesignIcon name="dropdown" />
+            <Text style={{ fontSize: 17, color: colors.primary }}>{recipientName}</Text>
+            <DesignIcon name="dropdown" color={colors.primary} />
           </Pressable>
-          {picker &&
-            [
-              ...members.map((m) => ({ id: m.userId, name: m.displayName })),
-              { id: null, name: 'Ninguém — pagamento direto' },
-            ].map((m) => (
-              <Button
-                key={m.id || 'direct'}
-                title={m.name}
-                secondary
-                onPress={() => {
-                  setRecipient(m.id);
-                  setPicker(false);
-                  changed();
-                }}
-              />
-            ))}
+          {picker && (
+            <Section>
+              {[
+                ...members.map((m) => ({ id: m.userId, name: m.displayName })),
+                { id: null, name: 'Ninguém — pagamento direto' },
+              ].map((m) => (
+                <Row
+                  key={m.id || 'direct'}
+                  title={m.name}
+                  accessibilityLabel={m.name}
+                  trailing={
+                    recipient === m.id ? (
+                      <DesignIcon name="checkmark" size={20} color={colors.primary} />
+                    ) : undefined
+                  }
+                  onPress={() => {
+                    setRecipient(m.id);
+                    setPicker(false);
+                    changed();
+                  }}
+                />
+              ))}
+            </Section>
+          )}
           {frozen ? (
             <Text style={styles.sub}>
               Há pagamentos registrados. Apenas título e data podem ser alterados.
@@ -659,7 +665,7 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
               <Text style={styles.sub}>
                 Marque quem participa da divisão. Zero significa que não há cobrança pendente.
               </Text>
-              <Button title="Sugerir divisão igual do total" secondary onPress={equal} />
+              <Button title="Sugerir divisão igual do total" plain onPress={equal} />
             </>
           )}
           {members.map((m) => (
@@ -675,10 +681,33 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
                   changed();
                 }}
               >
-                <Text style={styles.heading}>
-                  {selected.includes(m.userId) ? '☑' : '☐'} {m.displayName}
-                  {recipient === m.userId ? ' · recebe' : ''}
-                </Text>
+                <View style={[styles.row, { justifyContent: 'flex-start' }]}>
+                  {selected.includes(m.userId) ? (
+                    <View
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 12,
+                        backgroundColor: colors.primary,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <DesignIcon
+                        name="checkmark"
+                        size={15}
+                        color={colors.onPrimary}
+                        strokeWidth={3}
+                      />
+                    </View>
+                  ) : (
+                    <DesignIcon name="circle" size={24} color={colors.muted} />
+                  )}
+                  <Text style={styles.heading}>
+                    {m.displayName}
+                    {recipient === m.userId ? ' · recebe' : ''}
+                  </Text>
+                </View>
               </Pressable>
               {selected.includes(m.userId) && (
                 <Field
