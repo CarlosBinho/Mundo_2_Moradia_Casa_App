@@ -251,7 +251,10 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
   }
   return (
     <Page
-      title="Detalhes da despesa"
+      title={detail ? detail.expense.title : 'Detalhes da despesa'}
+      subtitle={
+        detail ? `Detalhes do gasto da casa · ${formatDate(detail.expense.date)}` : undefined
+      }
       back={() => navigation.goBack()}
       onRefresh={async () => {
         setError(null);
@@ -272,38 +275,43 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
         <Button title="Tentar novamente" onPress={() => setVersion((v) => v + 1)} />
       ) : (
         <>
-          <View style={styles.card}>
-            <Text style={styles.heading}>{detail.expense.title}</Text>
-            <Text style={styles.sub}>TOTAL DA DESPESA</Text>
+          <View style={[styles.card, { padding: 20, gap: 2 }]}>
+            <Text style={styles.sub}>Total da despesa</Text>
             <Text style={styles.amount}>{formatCurrency(detail.expense.totalCents)}</Text>
-            <Text style={styles.sub}>{formatDate(detail.expense.date)}</Text>
-            <Text style={styles.sub}>
+            <Text style={[styles.sub, { marginTop: 4 }]}>
               {detail.expense.recipientId
                 ? `Quem recebe: ${name(detail.expense.recipientId)}`
                 : 'Cada pessoa paga diretamente fora da casa.'}
             </Text>
           </View>
           {user?.uid === detail.expense.authorId && !deleting && !payer && (
-            <View style={styles.row}>
-              <Button
-                title="Editar despesa"
-                secondary
-                onPress={() => navigation.navigate('Form', { expenseId: detail.expense.id })}
-              />
-              <Button
-                title="Excluir"
-                secondary
-                onPress={() => {
-                  setDeleting(true);
-                  request.current = newRequestId();
-                }}
-              />
+            <View style={[styles.row, { gap: 10 }]}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title="Editar"
+                  icon="pencil"
+                  secondary
+                  onPress={() => navigation.navigate('Form', { expenseId: detail.expense.id })}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title="Excluir"
+                  icon="trash"
+                  plain
+                  danger
+                  onPress={() => {
+                    setDeleting(true);
+                    request.current = newRequestId();
+                  }}
+                />
+              </View>
             </View>
           )}
           {deleting ? (
-            <View style={styles.card}>
-              <Text style={styles.heading}>Excluir esta despesa?</Text>
-              <Text style={styles.sub}>
+            <View style={[styles.card, { alignItems: 'stretch' }]}>
+              <Text style={[styles.heading, { textAlign: 'center' }]}>Excluir esta despesa?</Text>
+              <Text style={[styles.sub, { textAlign: 'center' }]}>
                 Esta despesa deixará de aparecer na lista e nos totais da casa.
               </Text>
               <Button
@@ -312,12 +320,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
                 disabled={busy}
                 onPress={() => void act()}
               />
-              <Button
-                title="Cancelar"
-                secondary
-                disabled={busy}
-                onPress={() => setDeleting(false)}
-              />
+              <Button title="Cancelar" plain disabled={busy} onPress={() => setDeleting(false)} />
             </View>
           ) : payer ? (
             <View style={styles.card}>
@@ -339,50 +342,63 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
                 disabled={busy}
                 onPress={() => void act()}
               />
-              <Button title="Cancelar" secondary disabled={busy} onPress={() => setPayer(null)} />
+              <Button title="Cancelar" plain disabled={busy} onPress={() => setPayer(null)} />
             </View>
           ) : (
             <>
-              <Text style={styles.heading}>Quanto ainda falta pagar</Text>
-              {detail.splits.map((s) => {
-                const left = expenses.pending(detail, s.memberId);
-                return (
-                  <View key={s.memberId} style={styles.card}>
-                    <View style={styles.row}>
-                      <Text style={styles.heading}>{name(s.memberId)}</Text>
-                      <Text style={styles.heading}>{formatCurrency(left)}</Text>
-                    </View>
-                    <Text style={styles.sub}>
-                      {left
-                        ? `Pagar ${detail.expense.recipientId ? 'para ' + name(detail.expense.recipientId) : 'diretamente fora da casa'}`
-                        : 'Nada pendente'}
-                    </Text>
-                    {left > 0 &&
-                      (user?.uid === s.memberId || user?.uid === detail.expense.recipientId) && (
-                        <Button
-                          title="Registrar pagamento"
-                          secondary
-                          onPress={() => {
-                            setPayer(s.memberId);
-                            setAmount(moneyText(left));
-                            request.current = newRequestId();
-                          }}
-                        />
-                      )}
-                  </View>
-                );
-              })}
-              <Text style={styles.heading}>Pagamentos registrados</Text>
-              {detail.payments.length ? (
-                detail.payments.map((p) => (
-                  <Text key={p.id} style={styles.sub}>
-                    {name(p.payerId)} · {formatCurrency(p.amountCents)} · {formatDate(p.paidAt)} ·
-                    registrado por {name(p.registeredBy)}
-                  </Text>
-                ))
-              ) : (
-                <Text style={styles.sub}>Nenhum pagamento registrado no aplicativo.</Text>
-              )}
+              <Section header="Quanto ainda falta pagar">
+                {detail.splits.flatMap((s) => {
+                  const left = expenses.pending(detail, s.memberId);
+                  const canRegister =
+                    left > 0 &&
+                    (user?.uid === s.memberId || user?.uid === detail.expense.recipientId);
+                  const rows = [
+                    <Row
+                      key={s.memberId}
+                      title={name(s.memberId)}
+                      subtitle={
+                        left
+                          ? `Pagar ${detail.expense.recipientId ? 'para ' + name(detail.expense.recipientId) : 'diretamente fora da casa'}`
+                          : 'Nada pendente'
+                      }
+                      value={formatCurrency(left)}
+                    />,
+                  ];
+                  if (canRegister)
+                    rows.push(
+                      <Row
+                        key={`${s.memberId}-pay`}
+                        tint
+                        title={
+                          user?.uid === s.memberId
+                            ? 'Registrar meu pagamento'
+                            : `Registrar pagamento de ${name(s.memberId)}`
+                        }
+                        onPress={() => {
+                          setPayer(s.memberId);
+                          setAmount(moneyText(left));
+                          request.current = newRequestId();
+                        }}
+                      />,
+                    );
+                  return rows;
+                })}
+              </Section>
+              <Section
+                header="Pagamentos registrados"
+                footer={
+                  detail.payments.length ? undefined : 'Nenhum pagamento registrado no aplicativo.'
+                }
+              >
+                {detail.payments.map((p) => (
+                  <Row
+                    key={p.id}
+                    title={name(p.payerId)}
+                    subtitle={`${formatDate(p.paidAt)} · registrado por ${name(p.registeredBy)}`}
+                    value={formatCurrency(p.amountCents)}
+                  />
+                ))}
+              </Section>
             </>
           )}
         </>
