@@ -123,6 +123,7 @@ export function Page({
   onRefresh,
   refreshing,
   sheet,
+  hero,
 }: {
   title: string;
   subtitle?: string;
@@ -134,6 +135,8 @@ export function Page({
   refreshing?: boolean;
   /** Mostra a barra de folha (iOS 26) no lugar do título grande. */
   sheet?: SheetBar;
+  /** Conteúdo acima do título (ex.: a marca na tela de boas-vindas). */
+  hero?: React.ReactNode;
 }) {
   const { styles, colors } = useTheme();
   const inTabs = React.useContext(TabInsetContext);
@@ -199,6 +202,7 @@ export function Page({
                 {back ? <IconButton icon="back" label="Voltar" onPress={back} /> : <View />}
                 {actions ? <View style={[styles.row, { gap: 10 }]}>{actions}</View> : null}
               </View>
+              {hero}
               <View style={{ gap: 4, marginTop: -8 }}>
                 <Text accessibilityRole="header" style={styles.title}>
                   {title}
