@@ -300,6 +300,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [editingHouseName, setEditingHouseName] = useState(false);
   const [savingHouseName, setSavingHouseName] = useState(false);
   const [notice, setNotice] = useState('');
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -474,13 +475,17 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         >
           {house.inviteCode}
         </Text>
+        {/* O próprio botão confirma a cópia, sem aviso flutuante (padrão iOS). */}
         <Button
-          title="Copiar código de convite"
-          icon="copy"
+          title={copied ? 'Código copiado' : 'Copiar código de convite'}
+          icon={copied ? 'checkmark' : 'copy'}
           secondary
           onPress={() =>
             void Clipboard.setStringAsync(house.inviteCode)
-              .then(() => setNotice('Código copiado para a área de transferência.'))
+              .then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2500);
+              })
               .catch(() => setError('Não foi possível copiar o código.'))
           }
         />
