@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, ErrorText, Field, IconTile, Page, Row, Section, useTheme } from '@/ui/kit';
+import { AppMark } from '@/ui/AppMark';
 import * as houses from '@/services/houseService';
 import { newRequestId } from '@/services/api';
 export function Entry() {
@@ -45,6 +46,11 @@ export function Entry() {
       <Page
         title={'Sua casa,\nno mesmo ritmo.'}
         subtitle="Contas claras e mais espaço para conviver."
+        hero={
+          <View style={{ marginBottom: 24 }}>
+            <AppMark size={80} />
+          </View>
+        }
       >
         <View style={{ gap: 22, marginVertical: 24 }}>
           {(
