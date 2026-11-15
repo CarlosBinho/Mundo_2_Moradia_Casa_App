@@ -605,140 +605,159 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       {!!notice && <Text style={[styles.sub, { color: colors.success }]}>{notice}</Text>}
       <ErrorText message={error} />
 
-      <Text style={[styles.label, { textTransform: 'uppercase', marginLeft: 16, marginTop: 12 }]}>
-        Aparência
-      </Text>
-      <Text style={styles.sub}>
-        Escolha entre o tema claro, o modo noturno ou seguir o aparelho.
-      </Text>
-      <ThemeSelector />
+      <Section
+        header="Aparência"
+        footer="Escolha entre o tema claro, o escuro ou seguir o aparelho."
+      >
+        <View style={{ padding: 12 }}>
+          <ThemeSelector />
+        </View>
+      </Section>
 
-      <Button
-        title={leaving ? 'Saindo da casa…' : 'Sair da casa'}
-        plain
-        disabled={leaving}
-        onPress={() => {
-          setError(null);
-          if (hasPendingFinancials) {
-            blockedByPendencies('Você ainda não pode sair da casa');
-            return;
+      {/* Ações da casa e da conta em listas agrupadas, como nos Ajustes do sistema. */}
+      <Section
+        header="Casa"
+        footer={
+          approvals.length === 0
+            ? 'Excluir a casa só acontece quando todos os moradores com conta ativa concordarem.'
+            : undefined
+        }
+      >
+        <Row
+          title={leaving ? 'Saindo da casa…' : 'Sair da casa'}
+          destructive
+          onPress={
+            leaving
+              ? undefined
+              : () => {
+                  setError(null);
+                  if (hasPendingFinancials) {
+                    blockedByPendencies('Você ainda não pode sair da casa');
+                    return;
+                  }
+                  Alert.alert(
+                    `Sair de ${house.name}?`,
+                    'A casa e os registros continuam salvos para os outros moradores. Sua conta continua ativa para entrar em outra casa ou criar uma nova.',
+                    [
+                      { text: 'Cancelar', style: 'cancel' },
+                      {
+                        text: 'Sair',
+                        style: 'destructive',
+                        onPress: () => void handleLeaveHouse(),
+                      },
+                    ],
+                  );
+                }
           }
-          Alert.alert(
-            `Sair de ${house.name}?`,
-            'A casa e os registros continuam salvos para os outros moradores. Sua conta continua ativa para entrar em outra casa ou criar uma nova.',
-            [
-              { text: 'Cancelar', style: 'cancel' },
-              { text: 'Sair', style: 'destructive', onPress: () => void handleLeaveHouse() },
-            ],
-          );
-        }}
-      />
-
-      {approvals.length === 0 ? (
-        <Button
-          title="Excluir casa"
-          plain
-          danger
-          disabled={votingDeleteHouse}
-          onPress={() => {
-            setError(null);
-            Alert.alert(
-              `Excluir ${house.name}?`,
-              'A exclusão é definitiva e só acontece quando todos os moradores com conta ativa concordarem. Seu voto fica registrado.',
-              [
-                { text: 'Cancelar', style: 'cancel' },
-                {
-                  text: 'Concordar',
-                  style: 'destructive',
-                  onPress: () => void handleVoteDeleteHouse(true),
-                },
-              ],
-            );
-          }}
         />
-      ) : (
-        <View style={styles.card}>
-          <Text style={styles.heading}>
-            {approvals.length > 0
-              ? `Exclusão da casa (${approvals.length}/${activeMembers.length} concordaram)`
-              : `Excluir ${house.name}?`}
-          </Text>
-          <Text style={styles.sub}>
-            A exclusão é definitiva e só acontece quando todos os integrantes com contas ativas
-            concordam.
-          </Text>
+        {approvals.length === 0 && (
+          <Row
+            title="Excluir casa"
+            destructive
+            onPress={
+              votingDeleteHouse
+                ? undefined
+                : () => {
+                    setError(null);
+                    Alert.alert(
+                      `Excluir ${house.name}?`,
+                      'A exclusão é definitiva e só acontece quando todos os moradores com conta ativa concordarem. Seu voto fica registrado.',
+                      [
+                        { text: 'Cancelar', style: 'cancel' },
+                        {
+                          text: 'Concordar',
+                          style: 'destructive',
+                          onPress: () => void handleVoteDeleteHouse(true),
+                        },
+                      ],
+                    );
+                  }
+            }
+          />
+        )}
+      </Section>
+
+      {approvals.length > 0 && (
+        <Section
+          header={`Exclusão da casa · ${approvals.length} de ${activeMembers.length} concordaram`}
+          footer="A casa só é excluída quando todos os moradores com conta ativa concordarem."
+        >
           {activeMembers.map((m) => {
             const agreed = approvals.includes(m.userId);
             return (
-              <View key={m.userId} style={styles.row}>
-                <Text style={styles.sub}>
-                  {m.displayName}
-                  {m.userId === user?.uid ? ' (você)' : ''}
-                </Text>
-                <Badge
-                  text={agreed ? 'Concordou' : 'Aguardando'}
-                  tone={agreed ? 'danger' : 'neutral'}
-                />
-              </View>
+              <Row
+                key={m.userId}
+                leading={<Avatar id={m.userId} name={m.displayName} size={32} />}
+                title={`${m.displayName}${m.userId === user?.uid ? ' (você)' : ''}`}
+                trailing={
+                  <Badge
+                    text={agreed ? 'Concordou' : 'Aguardando'}
+                    tone={agreed ? 'danger' : 'neutral'}
+                  />
+                }
+              />
             );
           })}
           {!iApproved || remainingCount === 0 ? (
-            <Button
+            <Row
               title={
                 votingDeleteHouse
-                  ? 'Processando...'
+                  ? 'Processando…'
                   : remainingCount <= 1
-                    ? 'Concordar e excluir casa'
-                    : 'Concordar com a exclusão da casa'
+                    ? 'Concordar e excluir a casa'
+                    : 'Concordar com a exclusão'
               }
-              danger
-              disabled={votingDeleteHouse}
-              onPress={() => void handleVoteDeleteHouse(true)}
+              destructive
+              onPress={votingDeleteHouse ? undefined : () => void handleVoteDeleteHouse(true)}
             />
           ) : (
-            <Button
-              title={votingDeleteHouse ? 'Atualizando...' : 'Retirar minha concordância'}
-              secondary
-              disabled={votingDeleteHouse}
-              onPress={() => void handleVoteDeleteHouse(false)}
+            <Row
+              title={votingDeleteHouse ? 'Atualizando…' : 'Retirar minha concordância'}
+              tint
+              onPress={votingDeleteHouse ? undefined : () => void handleVoteDeleteHouse(false)}
             />
           )}
-        </View>
+        </Section>
       )}
 
-      <Button
-        title="Sair da conta"
-        plain
-        onPress={() => void signOut().catch((e) => setError(e.message))}
-      />
-
-      {!needsPassword ? (
-        <Button
-          title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
-          plain
-          danger
-          disabled={deleting}
-          onPress={() => {
-            setError(null);
-            if (hasPendingFinancials) {
-              blockedByPendencies('Você ainda não pode excluir sua conta');
-              return;
-            }
-            Alert.alert(
-              'Excluir sua conta?',
-              'Esta ação é permanente. Seu acesso ao aplicativo e seu contato serão removidos.',
-              [
-                { text: 'Cancelar', style: 'cancel' },
-                {
-                  text: 'Excluir conta',
-                  style: 'destructive',
-                  onPress: () => void handleDeleteAccount(),
-                },
-              ],
-            );
-          }}
+      <Section header="Conta">
+        <Row
+          title="Sair da conta"
+          chevron={false}
+          onPress={() => void signOut().catch((e) => setError(e.message))}
         />
-      ) : (
+        {!needsPassword && (
+          <Row
+            title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
+            destructive
+            onPress={
+              deleting
+                ? undefined
+                : () => {
+                    setError(null);
+                    if (hasPendingFinancials) {
+                      blockedByPendencies('Você ainda não pode excluir sua conta');
+                      return;
+                    }
+                    Alert.alert(
+                      'Excluir sua conta?',
+                      'Esta ação é permanente. Seu acesso ao aplicativo e seu contato serão removidos.',
+                      [
+                        { text: 'Cancelar', style: 'cancel' },
+                        {
+                          text: 'Excluir conta',
+                          style: 'destructive',
+                          onPress: () => void handleDeleteAccount(),
+                        },
+                      ],
+                    );
+                  }
+            }
+          />
+        )}
+      </Section>
+
+      {needsPassword && (
         // Por segurança, o sistema pode pedir a senha de novo antes de excluir.
         <Section
           header="Confirme para excluir a conta"
