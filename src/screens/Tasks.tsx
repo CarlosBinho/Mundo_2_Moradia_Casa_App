@@ -6,11 +6,13 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import {
+  Badge,
   Button,
   Busy,
   ErrorText,
   Field,
   IconButton,
+  MonthSwitcher,
   Page,
   Row,
   Section,
@@ -184,10 +186,10 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
     return 'Pendente';
   }
 
-  function getStatusColor(status: TaskOccurrence['status']) {
-    if (status === 'completed') return colors.success;
-    if (status === 'overdue') return colors.danger;
-    return colors.primary;
+  function getStatusTone(status: TaskOccurrence['status']) {
+    if (status === 'completed') return 'success' as const;
+    if (status === 'overdue') return 'danger' as const;
+    return 'warning' as const;
   }
 
   async function handleComplete(occurrenceId: string) {
@@ -552,7 +554,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                       fontSize: 12,
                     }}
                   >
-                    {isSelected ? '✓ Incluso' : '+ Adicionar'}
+                    {isSelected ? 'Incluído' : 'Adicionar'}
                   </Text>
                 </Pressable>
               </View>
@@ -583,20 +585,15 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
 
       {/* Detalhes da Ocorrência Selecionada */}
       {selectedOccurrence && tab !== 'all' && (
-        <View style={[styles.card, { borderColor: colors.primary, borderWidth: 2 }]}>
+        <View style={styles.card}>
           <View style={styles.row}>
             <Text style={[styles.heading, { flex: 1 }]}>
-              Detalhes: {getTaskTitle(selectedOccurrence.taskId)}
+              {getTaskTitle(selectedOccurrence.taskId)}
             </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: '700',
-                color: getStatusColor(selectedOccurrence.status),
-              }}
-            >
-              {getStatusLabel(selectedOccurrence.status)}
-            </Text>
+            <Badge
+              text={getStatusLabel(selectedOccurrence.status)}
+              tone={getStatusTone(selectedOccurrence.status)}
+            />
           </View>
 
           {(() => {
@@ -637,7 +634,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                     </Text>
                     <Text style={styles.sub}>
                       Fila do rodízio:{' '}
-                      {detailTask.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
+                      {detailTask.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')}
                     </Text>
                     {detailTask.active && (
                       <Text style={styles.sub}>
@@ -653,12 +650,13 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
           {selectedOccurrence.status !== 'completed' &&
             selectedOccurrence.assigneeId === user?.uid && (
               <Button
-                title={actionBusy ? 'Atualizando...' : '✓ Marcar ocorrência como concluída'}
+                title={actionBusy ? 'Atualizando...' : 'Marcar como concluída'}
+                icon={actionBusy ? undefined : 'checkmark'}
                 disabled={actionBusy}
                 onPress={() => void handleComplete(selectedOccurrence.id)}
               />
             )}
-          <Button title="Fechar detalhes" secondary onPress={() => setSelectedOccurrenceId(null)} />
+          <Button title="Fechar detalhes" plain onPress={() => setSelectedOccurrenceId(null)} />
         </View>
       )}
 
@@ -679,20 +677,16 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                 <View key={task.id} style={styles.card}>
                   <View style={styles.row}>
                     <Text style={[styles.heading, { flex: 1 }]}>{task.title}</Text>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '600',
-                        color: colors.primary,
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {taskService.formatTaskFrequency(task.frequency, task.customIntervalDays)}
-                    </Text>
+                    <Badge
+                      text={taskService.formatTaskFrequency(
+                        task.frequency,
+                        task.customIntervalDays,
+                      )}
+                    />
                   </View>
                   {!!task.description && <Text style={styles.sub}>{task.description}</Text>}
                   <Text style={styles.sub}>
-                    Rodízio: {task.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
+                    Rodízio: {task.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')}
                   </Text>
                   <Text style={styles.sub}>Próximo na fila: {getNextPerson(task)}</Text>
 
@@ -701,6 +695,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                       <View style={{ flex: 1 }}>
                         <Button
                           title="Editar"
+                          icon="pencil"
                           secondary
                           disabled={actionBusy}
                           onPress={() => startEditTask(task)}
@@ -709,7 +704,8 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                       <View style={{ flex: 1 }}>
                         <Button
                           title="Desativar"
-                          secondary
+                          plain
+                          danger
                           disabled={actionBusy}
                           onPress={() => {
                             setError(null);
@@ -719,7 +715,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                       </View>
                     </View>
                   ) : (
-                    <View style={[styles.card, { borderColor: colors.danger, marginTop: 8 }]}>
+                    <View style={{ gap: 8, marginTop: 8 }}>
                       <Text style={styles.heading}>Desativar &ldquo;{task.title}&rdquo;?</Text>
                       <Text style={styles.sub}>
                         Esta tarefa sairá da lista de tarefas ativas e não gerará novas escalas.
@@ -735,6 +731,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                         secondary
                         disabled={actionBusy}
                         onPress={() => setConfirmDeactivateId(null)}
+                        plain
                       />
                     </View>
                   )}
@@ -747,23 +744,26 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
         <>
           {tab === 'history' && (
             <>
-              <View style={[styles.card, styles.row]}>
-                <Button title="‹" secondary onPress={() => shiftMonth(-1)} />
-                <Text accessibilityLabel="Mês consultado" style={styles.heading}>
-                  {formatCompetence(month)}
-                </Text>
-                <Button title="›" secondary onPress={() => shiftMonth(1)} />
-              </View>
-              <View style={[styles.card, styles.row]}>
-                <Text style={[styles.sub, { color: colors.success, fontWeight: '700' }]}>
-                  Concluídas: {monthOccurrences.filter((o) => o.status === 'completed').length}
-                </Text>
-                <Text style={[styles.sub, { color: colors.primary, fontWeight: '700' }]}>
-                  Pendentes: {monthOccurrences.filter((o) => o.status === 'pending').length}
-                </Text>
-                <Text style={[styles.sub, { color: colors.danger, fontWeight: '700' }]}>
-                  Atrasadas: {monthOccurrences.filter((o) => o.status === 'overdue').length}
-                </Text>
+              <MonthSwitcher
+                label={formatCompetence(month)}
+                onPrevious={() => shiftMonth(-1)}
+                onNext={() => shiftMonth(1)}
+              />
+              <View
+                style={[styles.row, { justifyContent: 'flex-start', flexWrap: 'wrap', gap: 8 }]}
+              >
+                <Badge
+                  tone="success"
+                  text={`Concluídas: ${monthOccurrences.filter((o) => o.status === 'completed').length}`}
+                />
+                <Badge
+                  tone="warning"
+                  text={`Pendentes: ${monthOccurrences.filter((o) => o.status === 'pending').length}`}
+                />
+                <Badge
+                  tone="danger"
+                  text={`Atrasadas: ${monthOccurrences.filter((o) => o.status === 'overdue').length}`}
+                />
               </View>
             </>
           )}
@@ -799,21 +799,13 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                   onPress={() => setSelectedOccurrenceId(isHighlighted ? null : occ.id)}
                   style={[
                     styles.card,
-                    isOverdue && { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+                    isOverdue && { backgroundColor: colors.dangerSoft },
                     isHighlighted && { borderColor: colors.primary, borderWidth: 2 },
                   ]}
                 >
                   <View style={styles.row}>
                     <Text style={[styles.heading, { flex: 1 }]}>{getTaskTitle(occ.taskId)}</Text>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '700',
-                        color: getStatusColor(occ.status),
-                      }}
-                    >
-                      {getStatusLabel(occ.status)}
-                    </Text>
+                    <Badge text={getStatusLabel(occ.status)} tone={getStatusTone(occ.status)} />
                   </View>
 
                   <Text style={styles.sub}>Prazo limite: {formatDate(occ.dueDate)}</Text>
@@ -833,12 +825,13 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                     <Text style={styles.sub}>Próximo após conclusão: {getNextPerson(taskObj)}</Text>
                   )}
                   <Text style={[styles.sub, { fontSize: 12, color: colors.primary }]}>
-                    {isHighlighted ? '▲ Ocultar detalhes' : '▼ Toque para ver detalhes'}
+                    {isHighlighted ? 'Ocultar detalhes' : 'Ver detalhes'}
                   </Text>
 
                   {!isCompleted && isMine ? (
                     <Button
-                      title={actionBusy ? 'Atualizando...' : '✓ Marcar como concluída'}
+                      title={actionBusy ? 'Atualizando...' : 'Marcar como concluída'}
+                      icon={actionBusy ? undefined : 'checkmark'}
                       disabled={actionBusy}
                       onPress={() => void handleComplete(occ.id)}
                     />
