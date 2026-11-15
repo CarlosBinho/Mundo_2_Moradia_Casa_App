@@ -456,3 +456,25 @@ export function Row({
     </Pressable>
   );
 }
+
+/** Navegação entre meses: ‹ Setembro de 2026 › com áreas de toque de 44 pt. */
+export function MonthSwitcher({
+  label,
+  onPrevious,
+  onNext,
+}: {
+  label: string;
+  onPrevious: () => void;
+  onNext: () => void;
+}) {
+  const { styles } = useTheme();
+  return (
+    <View style={styles.row}>
+      <IconButton icon="back" label="Mês anterior" onPress={onPrevious} />
+      <Text accessibilityLabel="Mês consultado" style={[styles.heading, { textAlign: 'center' }]}>
+        {label}
+      </Text>
+      <IconButton icon="next" label="Próximo mês" onPress={onNext} />
+    </View>
+  );
+}
