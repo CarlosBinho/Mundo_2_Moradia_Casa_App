@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
@@ -310,11 +310,8 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [confirmDeleteHouse, setConfirmDeleteHouse] = useState(false);
   const [votingDeleteHouse, setVotingDeleteHouse] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [password, setPassword] = useState('');
@@ -379,6 +376,22 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
     }
   }
 
+  /** Pendências financeiras impedem sair da casa ou excluir a conta: explica e leva às contas. */
+  function blockedByPendencies(title: string) {
+    const lines = [
+      balance && balance.remaining > 0
+        ? `Falta você pagar ${formatCurrency(balance.remaining)}.`
+        : null,
+      balance && (balance.totalReceivable || 0) > 0
+        ? `Falta te pagarem ${formatCurrency(balance.totalReceivable || 0)}.`
+        : null,
+    ].filter(Boolean);
+    Alert.alert(title, `Acerte as pendências da casa antes. ${lines.join(' ')}`, [
+      { text: 'Agora não', style: 'cancel' },
+      { text: 'Ver contas', onPress: () => navigation.navigate('Accounts') },
+    ]);
+  }
+
   async function handleLeaveHouse() {
     if (leaving || !user) return;
     setLeaving(true);
@@ -399,7 +412,6 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
     setNotice('');
     try {
       const res = await voteDeleteHouse(house.id, user.uid, approve);
-      setConfirmDeleteHouse(false);
       await refresh();
       if (!res.deleted) {
         setNotice(
@@ -601,72 +613,47 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       </Text>
       <ThemeSelector />
 
-      {!confirmLeave ? (
-        <Button
-          title="Sair da casa"
-          plain
-          onPress={() => {
-            setError(null);
-            setConfirmLeave(true);
-          }}
-        />
-      ) : (
-        <View style={styles.card}>
-          <Text style={styles.heading}>Sair de {house.name}?</Text>
-          {hasPendingFinancials ? (
-            <>
-              <Text style={styles.error}>
-                Não é possível sair da casa enquanto você tiver pendências financeiras abertas:
-              </Text>
-              {balance!.remaining > 0 && (
-                <Text style={styles.sub}>
-                  • Falta você pagar: {formatCurrency(balance!.remaining)}
-                </Text>
-              )}
-              {(balance!.totalReceivable || 0) > 0 && (
-                <Text style={styles.sub}>
-                  • Falta te pagarem: {formatCurrency(balance!.totalReceivable || 0)}
-                </Text>
-              )}
-              <Button
-                title="Ver despesas e pagamentos"
-                onPress={() => navigation.navigate('Accounts')}
-              />
-            </>
-          ) : (
-            <>
-              <Text style={styles.sub}>
-                A casa e os registros existentes continuarão salvos para os demais moradores, e sua
-                conta permanecerá ativa para entrar em outra casa ou criar uma nova.
-              </Text>
-              <Button
-                title={leaving ? 'Saindo da casa...' : 'Sim, sair da casa'}
-                danger
-                disabled={leaving}
-                onPress={() => void handleLeaveHouse()}
-              />
-            </>
-          )}
-          <Button
-            title="Cancelar"
-            plain
-            disabled={leaving}
-            onPress={() => {
-              setConfirmLeave(false);
-              setError(null);
-            }}
-          />
-        </View>
-      )}
+      <Button
+        title={leaving ? 'Saindo da casa…' : 'Sair da casa'}
+        plain
+        disabled={leaving}
+        onPress={() => {
+          setError(null);
+          if (hasPendingFinancials) {
+            blockedByPendencies('Você ainda não pode sair da casa');
+            return;
+          }
+          Alert.alert(
+            `Sair de ${house.name}?`,
+            'A casa e os registros continuam salvos para os outros moradores. Sua conta continua ativa para entrar em outra casa ou criar uma nova.',
+            [
+              { text: 'Cancelar', style: 'cancel' },
+              { text: 'Sair', style: 'destructive', onPress: () => void handleLeaveHouse() },
+            ],
+          );
+        }}
+      />
 
-      {approvals.length === 0 && !confirmDeleteHouse ? (
+      {approvals.length === 0 ? (
         <Button
           title="Excluir casa"
           plain
           danger
+          disabled={votingDeleteHouse}
           onPress={() => {
             setError(null);
-            setConfirmDeleteHouse(true);
+            Alert.alert(
+              `Excluir ${house.name}?`,
+              'A exclusão é definitiva e só acontece quando todos os moradores com conta ativa concordarem. Seu voto fica registrado.',
+              [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                  text: 'Concordar',
+                  style: 'destructive',
+                  onPress: () => void handleVoteDeleteHouse(true),
+                },
+              ],
+            );
           }}
         />
       ) : (
@@ -716,17 +703,6 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
               onPress={() => void handleVoteDeleteHouse(false)}
             />
           )}
-          {approvals.length === 0 && (
-            <Button
-              title="Cancelar"
-              plain
-              disabled={votingDeleteHouse}
-              onPress={() => {
-                setConfirmDeleteHouse(false);
-                setError(null);
-              }}
-            />
-          )}
         </View>
       )}
 
@@ -736,75 +712,64 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         onPress={() => void signOut().catch((e) => setError(e.message))}
       />
 
-      {!confirmDelete ? (
+      {!needsPassword ? (
         <Button
-          title="Excluir minha conta"
+          title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
           plain
           danger
+          disabled={deleting}
           onPress={() => {
             setError(null);
-            setConfirmDelete(true);
+            if (hasPendingFinancials) {
+              blockedByPendencies('Você ainda não pode excluir sua conta');
+              return;
+            }
+            Alert.alert(
+              'Excluir sua conta?',
+              'Esta ação é permanente. Seu acesso ao aplicativo e seu contato serão removidos.',
+              [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                  text: 'Excluir conta',
+                  style: 'destructive',
+                  onPress: () => void handleDeleteAccount(),
+                },
+              ],
+            );
           }}
         />
       ) : (
-        <View style={styles.card}>
-          <Text style={styles.heading}>Excluir sua conta?</Text>
-          {hasPendingFinancials ? (
-            <>
-              <Text style={styles.error}>
-                Não é possível excluir sua conta enquanto você tiver pendências financeiras abertas
-                na casa:
-              </Text>
-              {balance!.remaining > 0 && (
-                <Text style={styles.sub}>
-                  • Falta você pagar: {formatCurrency(balance!.remaining)}
-                </Text>
-              )}
-              {(balance!.totalReceivable || 0) > 0 && (
-                <Text style={styles.sub}>
-                  • Falta te pagarem: {formatCurrency(balance!.totalReceivable || 0)}
-                </Text>
-              )}
-              <Button
-                title="Ver despesas e pagamentos"
-                onPress={() => navigation.navigate('Accounts')}
-              />
-            </>
-          ) : (
-            <>
-              <Text style={styles.sub}>
-                Esta ação é permanente e não poderá ser desfeita. Seu acesso ao aplicativo e seu
-                contato serão removidos.
-              </Text>
-              {needsPassword && (
-                <Field
-                  label="Confirme sua senha"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                  autoCapitalize="none"
-                />
-              )}
-              <Button
-                title={deleting ? 'Excluindo conta...' : 'Sim, excluir minha conta'}
-                danger
-                disabled={deleting}
-                onPress={() => void handleDeleteAccount()}
-              />
-            </>
-          )}
-          <Button
-            title="Cancelar"
-            plain
-            disabled={deleting}
-            onPress={() => {
-              setConfirmDelete(false);
-              setNeedsPassword(false);
-              setPassword('');
-              setError(null);
-            }}
-          />
-        </View>
+        // Por segurança, o sistema pode pedir a senha de novo antes de excluir.
+        <Section
+          header="Confirme para excluir a conta"
+          footer="Por segurança, digite sua senha novamente."
+        >
+          <View style={{ padding: 16, gap: 12 }}>
+            <Field
+              label="Senha"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+            />
+            <Button
+              title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
+              danger
+              disabled={deleting || !password}
+              onPress={() => void handleDeleteAccount()}
+            />
+            <Button
+              title="Cancelar"
+              plain
+              disabled={deleting}
+              onPress={() => {
+                setNeedsPassword(false);
+                setPassword('');
+                setError(null);
+              }}
+            />
+          </View>
+        </Section>
       )}
     </Page>
   );
