@@ -21,15 +21,21 @@ export function PaidChart({
   currentUserId?: string;
 }) {
   const { colors, mode } = useTheme();
-  if (members.length === 0) return null;
-  const paid = members.map((m) => ({
+  // Contas excluídas não entram na divisão, a não ser que tenham pago algo no mês.
+  const people = members.filter(
+    (m) =>
+      (m.activeAccount !== false && m.displayName !== 'Conta excluída') ||
+      expenses.some((e) => e.recipientId === m.userId),
+  );
+  if (people.length === 0) return null;
+  const paid = people.map((m) => ({
     member: m,
     cents: expenses
       .filter((e) => e.recipientId === m.userId)
       .reduce((sum, e) => sum + e.totalCents, 0),
   }));
   const total = paid.reduce((sum, p) => sum + p.cents, 0);
-  const fair = Math.round(total / members.length);
+  const fair = Math.round(total / people.length);
   const scale = Math.max(fair, ...paid.map((p) => p.cents)) || 1;
   const label = (m: HouseMember) =>
     m.userId === currentUserId ? 'Você' : m.displayName.split(' ')[0];
