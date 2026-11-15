@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,6 +21,7 @@ import {
   useTheme,
 } from '@/ui/kit';
 import { EmptyState } from '@/ui/EmptyState';
+import { Avatar } from '@/ui/Avatar';
 import * as taskService from '@/services/taskService';
 import * as notificationService from '@/services/notificationService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
@@ -48,7 +49,6 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
   const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(
     route.params?.highlightOccurrenceId || null,
   );
@@ -254,7 +254,6 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
 
   function startEditTask(task: Task) {
     setError(null);
-    setConfirmDeactivateId(null);
     setEditingTaskId(task.id);
     setTitle(task.title);
     setDescription(task.description || '');
@@ -327,7 +326,6 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
     setError(null);
     try {
       await taskService.deactivateTask(taskId, user!.uid);
-      setConfirmDeactivateId(null);
       if (editingTaskId === taskId) {
         resetForm();
       }
@@ -582,81 +580,87 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
       </Sheet>
 
       {/* Detalhes da Ocorrência Selecionada */}
-      {selectedOccurrence && tab !== 'all' && (
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <Text style={[styles.heading, { flex: 1 }]}>
-              {getTaskTitle(selectedOccurrence.taskId)}
-            </Text>
-            <Badge
-              text={getStatusLabel(selectedOccurrence.status)}
-              tone={getStatusTone(selectedOccurrence.status)}
-            />
-          </View>
-
-          {(() => {
+      {/* Detalhes da tarefa: folha sobre a lista, aberta ao tocar numa tarefa */}
+      <Sheet
+        visible={!!selectedOccurrence && tab !== 'all'}
+        title={selectedOccurrence ? getTaskTitle(selectedOccurrence.taskId) : 'Tarefa'}
+        error={error}
+        onClose={() => setSelectedOccurrenceId(null)}
+      >
+        {selectedOccurrence &&
+          (() => {
             const detailTask = getTaskById(selectedOccurrence.taskId);
+            const canComplete =
+              selectedOccurrence.status !== 'completed' &&
+              selectedOccurrence.assigneeId === user?.uid;
             return (
               <>
+                <Badge
+                  text={getStatusLabel(selectedOccurrence.status)}
+                  tone={getStatusTone(selectedOccurrence.status)}
+                />
                 {detailTask && !detailTask.active && (
-                  <Text style={[styles.sub, { fontStyle: 'italic' }]}>
-                    (Tarefa desativada — registro histórico preservado)
+                  <Text style={styles.sub}>
+                    Tarefa desativada. O registro do histórico foi mantido.
                   </Text>
                 )}
+                <Section>
+                  <Row
+                    leading={
+                      <Avatar
+                        id={selectedOccurrence.assigneeId}
+                        name={getMemberName(selectedOccurrence.assigneeId)}
+                        size={36}
+                      />
+                    }
+                    title={getMemberName(selectedOccurrence.assigneeId)}
+                    subtitle="Responsável por esta tarefa"
+                  />
+                </Section>
                 {!!detailTask?.description && (
-                  <Text style={styles.sub}>Instruções: {detailTask.description}</Text>
+                  <Section header="O que precisa ser feito">
+                    <Row title={detailTask.description} />
+                  </Section>
                 )}
-                <Text style={styles.sub}>
-                  Responsável: {getMemberName(selectedOccurrence.assigneeId)}
-                </Text>
-                <Text style={styles.sub}>
-                  Prazo limite: {formatDate(selectedOccurrence.dueDate)}
-                </Text>
-                <Text style={styles.sub}>
-                  Gerada em: {formatDateTime(selectedOccurrence.createdAt)}
-                </Text>
-                {selectedOccurrence.status === 'completed' && selectedOccurrence.completedAt && (
-                  <Text style={[styles.sub, { color: colors.success, fontWeight: '600' }]}>
-                    Concluída em {formatDateTime(selectedOccurrence.completedAt)} por{' '}
-                    {getMemberName(selectedOccurrence.completedBy || selectedOccurrence.assigneeId)}
-                  </Text>
-                )}
-                {detailTask && (
-                  <>
-                    <Text style={styles.sub}>
-                      Periodicidade:{' '}
-                      {taskService.formatTaskFrequency(
+                <Section
+                  footer={
+                    detailTask
+                      ? `Rodízio: ${detailTask.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')}.`
+                      : undefined
+                  }
+                >
+                  <Row title="Prazo" value={formatDate(selectedOccurrence.dueDate)} />
+                  {detailTask && (
+                    <Row
+                      title="Repetição"
+                      value={taskService.formatTaskFrequency(
                         detailTask.frequency,
                         detailTask.customIntervalDays,
                       )}
-                    </Text>
-                    <Text style={styles.sub}>
-                      Fila do rodízio:{' '}
-                      {detailTask.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')}
-                    </Text>
-                    {detailTask.active && (
-                      <Text style={styles.sub}>
-                        Próximo responsável: {getNextPerson(detailTask)}
-                      </Text>
-                    )}
-                  </>
+                    />
+                  )}
+                  {detailTask?.active && <Row title="Próximo" value={getNextPerson(detailTask)} />}
+                  {selectedOccurrence.status === 'completed' && selectedOccurrence.completedAt && (
+                    <Row
+                      title="Concluída"
+                      subtitle={`${formatDateTime(selectedOccurrence.completedAt)} por ${getMemberName(
+                        selectedOccurrence.completedBy || selectedOccurrence.assigneeId,
+                      )}`}
+                    />
+                  )}
+                </Section>
+                {canComplete && (
+                  <Button
+                    title={actionBusy ? 'Atualizando…' : 'Marcar como concluída'}
+                    icon={actionBusy ? undefined : 'checkmark'}
+                    disabled={actionBusy}
+                    onPress={() => void handleComplete(selectedOccurrence.id)}
+                  />
                 )}
               </>
             );
           })()}
-
-          {selectedOccurrence.status !== 'completed' &&
-            selectedOccurrence.assigneeId === user?.uid && (
-              <Button
-                title={actionBusy ? 'Atualizando...' : 'Marcar como concluída'}
-                icon={actionBusy ? undefined : 'checkmark'}
-                disabled={actionBusy}
-                onPress={() => void handleComplete(selectedOccurrence.id)}
-              />
-            )}
-          <Button title="Fechar detalhes" plain onPress={() => setSelectedOccurrenceId(null)} />
-        </View>
-      )}
+      </Sheet>
 
       {/* Conteúdo da Aba selecionada */}
       {busy ? (
@@ -672,7 +676,6 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
             />
           ) : (
             tasks.map((task) => {
-              const isConfirmingDeactivate = confirmDeactivateId === task.id;
               return (
                 <View key={task.id} style={styles.card}>
                   <View style={styles.row}>
@@ -690,51 +693,40 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                   </Text>
                   <Text style={styles.sub}>Próximo na fila: {getNextPerson(task)}</Text>
 
-                  {!isConfirmingDeactivate ? (
-                    <View style={[styles.row, { marginTop: 4 }]}>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          title="Editar"
-                          icon="pencil"
-                          secondary
-                          disabled={actionBusy}
-                          onPress={() => startEditTask(task)}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          title="Desativar"
-                          plain
-                          danger
-                          disabled={actionBusy}
-                          onPress={() => {
-                            setError(null);
-                            setConfirmDeactivateId(task.id);
-                          }}
-                        />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={{ gap: 8, marginTop: 8 }}>
-                      <Text style={styles.heading}>Desativar &ldquo;{task.title}&rdquo;?</Text>
-                      <Text style={styles.sub}>
-                        Esta tarefa sairá da lista de tarefas ativas e não gerará novas escalas.
-                      </Text>
+                  <View style={[styles.row, { marginTop: 4 }]}>
+                    <View style={{ flex: 1 }}>
                       <Button
-                        title={actionBusy ? 'Desativando...' : 'Sim, desativar tarefa'}
-                        danger
-                        disabled={actionBusy}
-                        onPress={() => void handleDeactivateTask(task.id)}
-                      />
-                      <Button
-                        title="Cancelar"
+                        title="Editar"
+                        icon="pencil"
                         secondary
                         disabled={actionBusy}
-                        onPress={() => setConfirmDeactivateId(null)}
-                        plain
+                        onPress={() => startEditTask(task)}
                       />
                     </View>
-                  )}
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        title="Desativar"
+                        plain
+                        danger
+                        disabled={actionBusy}
+                        onPress={() => {
+                          setError(null);
+                          Alert.alert(
+                            `Desativar “${task.title}”?`,
+                            'Ela sai das tarefas ativas e não gera novas escalas. O histórico continua salvo.',
+                            [
+                              { text: 'Cancelar', style: 'cancel' },
+                              {
+                                text: 'Desativar',
+                                style: 'destructive',
+                                onPress: () => void handleDeactivateTask(task.id),
+                              },
+                            ],
+                          );
+                        }}
+                      />
+                    </View>
+                  </View>
                 </View>
               );
             })
