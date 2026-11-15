@@ -16,6 +16,7 @@ import {
   Segmented,
   useTheme,
 } from '@/ui/kit';
+import { EmptyState } from '@/ui/EmptyState';
 import * as shoppingService from '@/services/shoppingService';
 import { ShoppingItem, ShoppingItemStatus } from '@/types/shopping';
 import {
@@ -371,11 +372,11 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
         <Busy />
       ) : tab === 'bought' ? (
         monthlyBoughtEntries.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.sub}>
-              Nenhum item comprado registrado em {formatCompetence(month)}.
-            </Text>
-          </View>
+          <EmptyState
+            illustration="compras"
+            title="Nada comprado neste mês"
+            message={`Os itens comprados em ${formatCompetence(month)} aparecem aqui.`}
+          />
         ) : (
           monthlyBoughtEntries.map((entry) => {
             const { item, boughtAt, boughtBy, quantity: boughtQty } = entry;
@@ -437,13 +438,15 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
           })
         )
       ) : filteredActiveItems.length === 0 ? (
-        <View style={styles.card}>
-          <Text style={styles.sub}>
-            {tab === 'pending'
-              ? 'Nenhum item pendente para comprar! A despensa está em dia.'
-              : 'Nenhum item adicionado ao carrinho no momento.'}
-          </Text>
-        </View>
+        <EmptyState
+          illustration="compras"
+          title={tab === 'pending' ? 'Lista em dia' : 'Carrinho vazio'}
+          message={
+            tab === 'pending'
+              ? 'Nada para comprar agora. Quando algo acabar, adicione aqui e a casa toda vê.'
+              : 'Os itens que alguém colocar no carrinho aparecem aqui.'
+          }
+        />
       ) : (
         filteredActiveItems.map((item) => (
           <View key={item.id} style={styles.card}>
