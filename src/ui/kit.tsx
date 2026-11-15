@@ -267,12 +267,15 @@ export function Sheet({
       visible={visible}
       animationType="slide"
       presentationStyle={ios ? 'pageSheet' : 'fullScreen'}
+      // Android: desenha sob a barra de status e deixa o SafeArea cuidar do espaço.
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={bar.onClose}
     >
       <SafeAreaProvider>
         <SafeAreaView
           style={styles.page}
-          edges={ios ? ['left', 'right'] : ['top', 'left', 'right']}
+          edges={ios ? ['left', 'right', 'bottom'] : ['top', 'left', 'right', 'bottom']}
         >
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={ios ? 'padding' : undefined}>
             <ScrollView
