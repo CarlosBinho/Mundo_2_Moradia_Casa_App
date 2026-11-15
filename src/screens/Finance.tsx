@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, usePreventRemove } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
@@ -449,7 +449,9 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
     [review, setReview] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [picker, setPicker] = useState(false);
+    [picker, setPicker] = useState(false),
+    [dirty, setDirty] = useState(false);
+  const saved = useRef(false);
   const request = useRef(newRequestId()),
     lock = useRef(false);
   const id = route.params?.expenseId;
@@ -490,8 +492,25 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
   );
   function changed() {
     setReview(false);
+    setDirty(true);
     request.current = newRequestId();
   }
+  // Fechar a folha (X, gesto de arrastar ou voltar do Android) com dados preenchidos
+  // pede confirmação, como nos apps do sistema. Depois de salvar, fecha direto.
+  usePreventRemove(dirty, ({ data }) => {
+    if (saved.current) {
+      navigation.dispatch(data.action);
+      return;
+    }
+    Alert.alert('Descartar esta despesa?', 'O que você preencheu será perdido.', [
+      { text: 'Continuar editando', style: 'cancel' },
+      {
+        text: 'Descartar',
+        style: 'destructive',
+        onPress: () => navigation.dispatch(data.action),
+      },
+    ]);
+  });
   function values() {
     const totalCents = moneyInput(total),
       when = inputDate(date);
@@ -558,6 +577,7 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
           requestId: request.current,
         });
       }
+      saved.current = true;
       if (id) navigation.goBack();
       else navigation.replace('Detail', { expenseId: e.id });
     } catch (e) {
