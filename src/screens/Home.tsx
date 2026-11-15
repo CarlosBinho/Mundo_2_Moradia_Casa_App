@@ -21,6 +21,7 @@ import {
 } from '@/ui/kit';
 import { DesignIcon, IconName } from '@/ui/DesignIcon';
 import { roundedFont } from '@/ui/theme';
+import { Avatar } from '@/ui/Avatar';
 import { getMemberBalance } from '@/services/expenseService';
 import { leaveHouse, updateHouseName, voteDeleteHouse } from '@/services/houseService';
 import { getCurrentOccurrences } from '@/services/taskService';
@@ -97,13 +98,6 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
   const nextTask = myPendingTasks[0];
 
   const firstName = user?.displayName.split(' ')[0];
-  const initials = (user?.displayName || '?')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join('');
-
   return (
     <Page
       title={`Oi, ${firstName}`}
@@ -113,18 +107,9 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
           accessibilityRole="button"
           accessibilityLabel="Minha casa, moradores e convite"
           onPress={() => navigation.navigate('House')}
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            backgroundColor: colors.primary,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
         >
-          <Text style={{ color: colors.onPrimary, fontWeight: '600', fontSize: 16 }}>
-            {initials}
-          </Text>
+          <Avatar id={user?.uid ?? ''} name={user?.displayName ?? 'Você'} size={44} />
         </Pressable>
       }
       onRefresh={async () => {
@@ -541,29 +526,10 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         {members.map((m) => {
           const isMe = m.userId === user?.uid;
           const hasPhone = !!m.phone && m.phone.replace(/\D/g, '').length >= 10;
-          const initials = m.displayName
-            .split(' ')
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((w) => w[0]?.toUpperCase())
-            .join('');
           return (
             <Row
               key={m.userId}
-              leading={
-                <View
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 18,
-                    backgroundColor: colors.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text style={{ fontWeight: '600', color: colors.ink }}>{initials}</Text>
-                </View>
-              }
+              leading={<Avatar id={m.userId} name={m.displayName} size={36} />}
               title={`${m.displayName}${isMe ? ' (você)' : ''}`}
               subtitle={
                 hasPhone
