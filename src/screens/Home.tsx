@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
@@ -7,6 +7,7 @@ import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  Badge,
   Button,
   Busy,
   ErrorText,
@@ -18,7 +19,7 @@ import {
   ThemeSelector,
   useTheme,
 } from '@/ui/kit';
-import { IconName } from '@/ui/DesignIcon';
+import { DesignIcon, IconName } from '@/ui/DesignIcon';
 import { getMemberBalance } from '@/services/expenseService';
 import { leaveHouse, updateHouseName, voteDeleteHouse } from '@/services/houseService';
 import { getCurrentOccurrences } from '@/services/taskService';
@@ -468,11 +469,27 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         }
       }}
     >
-      <View style={styles.card}>
-        <Text style={styles.sub}>CÓDIGO DE CONVITE DA CASA</Text>
-        <Text style={styles.amount}>{house.inviteCode}</Text>
+      <View style={[styles.card, { alignItems: 'stretch', padding: 20 }]}>
+        <Text style={[styles.sub, { textAlign: 'center', fontSize: 13, letterSpacing: 0.4 }]}>
+          CÓDIGO DE CONVITE DA CASA
+        </Text>
+        <Text
+          selectable
+          style={[
+            styles.amount,
+            {
+              textAlign: 'center',
+              color: colors.primary,
+              letterSpacing: 6,
+              fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+            },
+          ]}
+        >
+          {house.inviteCode}
+        </Text>
         <Button
           title="Copiar código de convite"
+          icon="copy"
           secondary
           onPress={() =>
             void Clipboard.setStringAsync(house.inviteCode)
@@ -483,7 +500,8 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         {!editingHouseName ? (
           <Button
             title="Editar nome da casa"
-            secondary
+            icon="pencil"
+            plain
             onPress={() => {
               setHouseName(house.name);
               setError(null);
@@ -505,7 +523,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
             />
             <Button
               title="Cancelar"
-              secondary
+              plain
               disabled={savingHouseName}
               onPress={() => {
                 setEditingHouseName(false);
@@ -517,42 +535,59 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         )}
       </View>
 
-      <Text style={styles.heading}>Moradores da Casa</Text>
-      <Text style={styles.sub}>Contatos dos integrantes:</Text>
-      {members.map((m) => {
-        const isMe = m.userId === user?.uid;
-        const hasPhone = !!m.phone && m.phone.replace(/\D/g, '').length >= 10;
-
-        return (
-          <View key={m.userId} style={styles.card}>
-            <View style={styles.row}>
-              <Text style={styles.heading}>
-                {m.displayName}
-                {isMe ? ' (você)' : ''}
-              </Text>
-            </View>
-
-            {hasPhone ? (
-              <Text style={styles.sub}>Tel: {m.phone}</Text>
-            ) : (
-              <Text style={[styles.sub, { fontStyle: 'italic' }]}>
-                {isMe ? 'Informe seu telefone abaixo' : 'Telefone não informado'}
-              </Text>
-            )}
-
-            {!isMe && hasPhone && (
-              <Button
-                title="Conversar no WhatsApp"
-                secondary
-                onPress={() => openWhatsApp(m.phone)}
-              />
-            )}
-          </View>
-        );
-      })}
+      <Section header="Quem mora aqui">
+        {members.map((m) => {
+          const isMe = m.userId === user?.uid;
+          const hasPhone = !!m.phone && m.phone.replace(/\D/g, '').length >= 10;
+          const initials = m.displayName
+            .split(' ')
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase())
+            .join('');
+          return (
+            <Row
+              key={m.userId}
+              leading={
+                <View
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    backgroundColor: colors.border,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ fontWeight: '600', color: colors.ink }}>{initials}</Text>
+                </View>
+              }
+              title={`${m.displayName}${isMe ? ' (você)' : ''}`}
+              subtitle={
+                hasPhone
+                  ? `Tel: ${m.phone}`
+                  : isMe
+                    ? 'Informe seu telefone abaixo'
+                    : 'Telefone não informado'
+              }
+              accessibilityLabel={
+                !isMe && hasPhone ? `Conversar com ${m.displayName} no WhatsApp` : undefined
+              }
+              trailing={
+                !isMe && hasPhone ? (
+                  <DesignIcon name="message" color="#1e7f3c" size={22} />
+                ) : undefined
+              }
+              onPress={!isMe && hasPhone ? () => openWhatsApp(m.phone) : undefined}
+            />
+          );
+        })}
+      </Section>
 
       <View style={{ marginTop: 16, gap: 12 }}>
-        <Text style={styles.heading}>Meus Dados</Text>
+        <Text style={[styles.label, { textTransform: 'uppercase', marginLeft: 16 }]}>
+          Meus dados
+        </Text>
         <Field
           label="Seu nome"
           placeholder="Como os moradores verão você"
@@ -577,7 +612,9 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       {!!notice && <Text style={[styles.sub, { color: colors.success }]}>{notice}</Text>}
       <ErrorText message={error} />
 
-      <Text style={[styles.heading, { marginTop: 12 }]}>Aparência</Text>
+      <Text style={[styles.label, { textTransform: 'uppercase', marginLeft: 16, marginTop: 12 }]}>
+        Aparência
+      </Text>
       <Text style={styles.sub}>
         Escolha entre o tema claro, o modo noturno ou seguir o aparelho.
       </Text>
@@ -586,14 +623,14 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       {!confirmLeave ? (
         <Button
           title="Sair da casa"
-          secondary
+          plain
           onPress={() => {
             setError(null);
             setConfirmLeave(true);
           }}
         />
       ) : (
-        <View style={[styles.card, { borderColor: colors.danger }]}>
+        <View style={styles.card}>
           <Text style={styles.heading}>Sair de {house.name}?</Text>
           {hasPendingFinancials ? (
             <>
@@ -631,7 +668,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           )}
           <Button
             title="Cancelar"
-            secondary
+            plain
             disabled={leaving}
             onPress={() => {
               setConfirmLeave(false);
@@ -644,14 +681,15 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
       {approvals.length === 0 && !confirmDeleteHouse ? (
         <Button
           title="Excluir casa"
-          secondary
+          plain
+          danger
           onPress={() => {
             setError(null);
             setConfirmDeleteHouse(true);
           }}
         />
       ) : (
-        <View style={[styles.card, { borderColor: colors.danger }]}>
+        <View style={styles.card}>
           <Text style={styles.heading}>
             {approvals.length > 0
               ? `Exclusão da casa (${approvals.length}/${activeMembers.length} concordaram)`
@@ -669,15 +707,10 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                   {m.displayName}
                   {m.userId === user?.uid ? ' (você)' : ''}
                 </Text>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: '600',
-                    color: agreed ? colors.danger : colors.muted,
-                  }}
-                >
-                  {agreed ? '✓ Concordou' : 'Aguardando'}
-                </Text>
+                <Badge
+                  text={agreed ? 'Concordou' : 'Aguardando'}
+                  tone={agreed ? 'danger' : 'neutral'}
+                />
               </View>
             );
           })}
@@ -705,7 +738,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           {approvals.length === 0 && (
             <Button
               title="Cancelar"
-              secondary
+              plain
               disabled={votingDeleteHouse}
               onPress={() => {
                 setConfirmDeleteHouse(false);
@@ -718,13 +751,14 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
 
       <Button
         title="Sair da conta"
-        secondary
+        plain
         onPress={() => void signOut().catch((e) => setError(e.message))}
       />
 
       {!confirmDelete ? (
         <Button
           title="Excluir minha conta"
+          plain
           danger
           onPress={() => {
             setError(null);
@@ -732,7 +766,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           }}
         />
       ) : (
-        <View style={[styles.card, { borderColor: colors.danger }]}>
+        <View style={styles.card}>
           <Text style={styles.heading}>Excluir sua conta?</Text>
           {hasPendingFinancials ? (
             <>
@@ -780,7 +814,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
           )}
           <Button
             title="Cancelar"
-            secondary
+            plain
             disabled={deleting}
             onPress={() => {
               setConfirmDelete(false);
