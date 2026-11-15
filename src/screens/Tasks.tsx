@@ -1,11 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
-import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
+import {
+  Button,
+  Busy,
+  ErrorText,
+  Field,
+  IconButton,
+  Page,
+  Row,
+  Section,
+  Segmented,
+  useTheme,
+} from '@/ui/kit';
 import * as taskService from '@/services/taskService';
 import * as notificationService from '@/services/notificationService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
@@ -333,8 +344,18 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
 
   return (
     <Page
-      title="Tarefas da casa"
-      subtitle="Escalas rotativas para manter a casa no ritmo."
+      title="Tarefas"
+      subtitle="Quem faz o quê, sem precisar perguntar."
+      actions={
+        <IconButton
+          icon="plus"
+          label="Nova tarefa"
+          onPress={() => {
+            resetForm();
+            setCreating(true);
+          }}
+        />
+      }
       onRefresh={async () => {
         setError(null);
         try {
@@ -358,113 +379,46 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
         }
       }}
     >
-      {/* Abas */}
-      <View style={styles.tabs}>
-        <Pressable
-          onPress={() => setTab('pending')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'pending' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.heading,
-              { fontSize: 12 },
-              tab === 'pending' && { color: colors.primary },
-            ]}
-          >
-            Pendentes
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('mine')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'mine' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[styles.heading, { fontSize: 12 }, tab === 'mine' && { color: colors.primary }]}
-          >
-            Minhas
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('history')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'history' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.heading,
-              { fontSize: 12 },
-              tab === 'history' && { color: colors.primary },
-            ]}
-          >
-            Histórico
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('all')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'all' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[styles.heading, { fontSize: 12 }, tab === 'all' && { color: colors.primary }]}
-          >
-            Cadastradas
-          </Text>
-        </Pressable>
-      </View>
+      {/* Visões da tela */}
+      <Segmented
+        options={['Pendentes', 'Minhas', 'Histórico', 'Cadastradas']}
+        selected={['pending', 'mine', 'history', 'all'].indexOf(tab)}
+        onChange={(i) => setTab((['pending', 'mine', 'history', 'all'] as const)[i])}
+      />
 
       {/* Preferência de Lembretes e Notificações */}
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heading}>Lembretes de tarefas</Text>
-            <Text style={styles.sub}>
-              {notificationsEnabled
-                ? 'Você receberá lembretes das tarefas atribuídas a você.'
-                : 'Os lembretes automáticos estão desativados para sua conta.'}
-            </Text>
-          </View>
-          <Button
-            title={notificationsEnabled ? '🔔 Ativados' : '🔕 Desativados'}
-            secondary={!notificationsEnabled}
-            disabled={togglingNotifications}
-            onPress={() => void handleToggleNotifications()}
-          />
-        </View>
-        {permissionDenied && (
-          <Text style={[styles.sub, { color: colors.warning }]}>
-            A permissão de notificações do sistema está desativada neste aparelho. O aplicativo
-            continua funcionando normalmente; ative nas configurações do sistema se quiser receber
-            alertas.
-          </Text>
-        )}
-      </View>
+      <Section
+        footer={
+          permissionDenied
+            ? 'A permissão de notificações do sistema está desativada neste aparelho. O aplicativo continua funcionando normalmente; ative nos Ajustes se quiser receber alertas.'
+            : undefined
+        }
+      >
+        <Row
+          icon="bell"
+          iconColor="#c8102e"
+          title="Lembretes de tarefas"
+          subtitle={
+            notificationsEnabled
+              ? 'Você receberá lembretes das tarefas atribuídas a você.'
+              : 'Os lembretes automáticos estão desativados.'
+          }
+          trailing={
+            <Switch
+              accessibilityLabel="Lembretes de tarefas"
+              value={notificationsEnabled}
+              disabled={togglingNotifications}
+              onValueChange={() => void handleToggleNotifications()}
+              trackColor={{ true: '#1e8e3e', false: colors.border }}
+            />
+          }
+        />
+      </Section>
 
       <ErrorText message={error} />
 
       {/* Botão de Nova Tarefa / Formulário */}
-      {!creating ? (
-        <Button
-          title="+ Nova tarefa"
-          secondary
-          onPress={() => {
-            resetForm();
-            setCreating(true);
-          }}
-        />
-      ) : (
+      {!creating ? null : (
         <View style={[styles.card, { borderColor: colors.primary }]}>
           <Text style={styles.heading}>{editingTaskId ? 'Editar Tarefa' : 'Nova Tarefa'}</Text>
           <Field
