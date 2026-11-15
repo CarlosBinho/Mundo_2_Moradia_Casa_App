@@ -264,7 +264,9 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
         setVersion((v) => v + 1);
       }
     } catch (e) {
-      setError((e as Error).message);
+      // A exclusão é confirmada por alerta; a falha também volta como alerta, no mesmo lugar.
+      if (mode === 'delete') Alert.alert('Não foi possível excluir', (e as Error).message);
+      else setError((e as Error).message);
     } finally {
       setBusy(false);
       lock.current = false;
@@ -583,6 +585,8 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
         onAction: () => (review ? void save() : preview()),
       }}
     >
+      {/* O erro aparece no topo: a ação (Avançar/Salvar) fica na barra, longe do fim do formulário. */}
+      <ErrorText message={error} />
       {loading ? (
         <Busy />
       ) : loadFailed ? (
@@ -742,7 +746,6 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
           ))}
         </>
       )}
-      <ErrorText message={error} />
     </Page>
   );
 }
