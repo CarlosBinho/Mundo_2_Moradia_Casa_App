@@ -9,7 +9,6 @@ import {
   Busy,
   ErrorText,
   Field,
-  IconButton,
   MonthSwitcher,
   Page,
   Row,
@@ -250,20 +249,15 @@ export function ShoppingScreen({
     <Page
       title="Compras"
       subtitle="Confira a lista antes de ir ao mercado."
-      actions={
-        <>
-          <IconButton
-            icon="plus"
-            label="Adicionar item à lista"
-            onPress={() => {
-              resetForm();
-              addRequestId.current = newRequestId();
-              setShowAddForm(true);
-            }}
-          />
-          <AccountButton />
-        </>
-      }
+      add={{
+        label: 'Adicionar item',
+        onPress: () => {
+          resetForm();
+          addRequestId.current = newRequestId();
+          setShowAddForm(true);
+        },
+      }}
+      actions={<AccountButton />}
       onRefresh={async () => {
         setError(null);
         try {
