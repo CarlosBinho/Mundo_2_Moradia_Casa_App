@@ -16,6 +16,9 @@ import { DesignIcon, IconName } from './DesignIcon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemePreference } from './theme';
 export { useTheme };
+
+/** Indica que a tela está dentro das abas, para reservar espaço à barra flutuante. */
+export const TabInsetContext = React.createContext(false);
 /** Botão redondo com ícone, usado na barra de navegação (voltar, +, avisos). */
 export function IconButton({
   icon,
@@ -71,6 +74,7 @@ export function Page({
   refreshing?: boolean;
 }) {
   const { styles, colors } = useTheme();
+  const inTabs = React.useContext(TabInsetContext);
   const [internalRefreshing, setInternalRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     if (!onRefresh) return;
@@ -89,7 +93,7 @@ export function Page({
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, inTabs && { paddingBottom: 120 }]}
           refreshControl={
             onRefresh ? (
               <RefreshControl
