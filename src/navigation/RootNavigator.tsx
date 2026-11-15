@@ -152,7 +152,8 @@ function SignedIn() {
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Tabs" component={MainTabs} />
         <Stack.Screen name="Detail" component={Detail} />
-        <Stack.Screen name="Form" component={ExpenseForm} />
+        {/* Criar e editar despesa abrem como folha (sheet), como no iOS. */}
+        <Stack.Screen name="Form" component={ExpenseForm} options={{ presentation: 'modal' }} />
         <Stack.Screen name="House" component={HouseScreen} />
       </Stack.Navigator>
     </Session.Provider>
