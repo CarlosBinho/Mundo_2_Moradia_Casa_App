@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -13,7 +14,7 @@ import {
   TextInputProps,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { DesignIcon, IconName } from './DesignIcon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemePreference } from './theme';
@@ -172,29 +173,7 @@ export function Page({
           }
         >
           {sheet ? (
-            <>
-              <View style={[styles.row, { minHeight: 60 }]}>
-                <IconButton
-                  icon={sheet.closeIcon ?? 'xmark'}
-                  label={sheet.closeIcon === 'back' ? 'Voltar' : 'Fechar'}
-                  onPress={sheet.onClose}
-                />
-                <Text
-                  accessibilityRole="header"
-                  numberOfLines={1}
-                  style={[styles.heading, { flex: 1, textAlign: 'center' }]}
-                >
-                  {title}
-                </Text>
-                <BarButton
-                  title={sheet.action}
-                  prominent
-                  disabled={sheet.actionDisabled}
-                  onPress={sheet.onAction}
-                />
-              </View>
-              {subtitle && <Text style={[styles.sub, { marginTop: -8 }]}>{subtitle}</Text>}
-            </>
+            <SheetHeader title={title} subtitle={subtitle} sheet={sheet} />
           ) : (
             <>
               {/* Barra de navegação: voltar à esquerda e ações à direita, como no iOS. */}
@@ -217,6 +196,94 @@ export function Page({
     </SafeAreaView>
   );
 }
+/** Barra de folha: fechar/voltar, título e ação principal; subtítulo logo abaixo. */
+function SheetHeader({
+  title,
+  subtitle,
+  sheet,
+}: {
+  title: string;
+  subtitle?: string;
+  sheet: SheetBar;
+}) {
+  const { styles } = useTheme();
+  return (
+    <>
+      <View style={[styles.row, { minHeight: 60 }]}>
+        <IconButton
+          icon={sheet.closeIcon ?? 'xmark'}
+          label={sheet.closeIcon === 'back' ? 'Voltar' : 'Fechar'}
+          onPress={sheet.onClose}
+        />
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          style={[styles.heading, { flex: 1, textAlign: 'center' }]}
+        >
+          {title}
+        </Text>
+        <BarButton
+          title={sheet.action}
+          prominent
+          disabled={sheet.actionDisabled}
+          onPress={sheet.onAction}
+        />
+      </View>
+      {subtitle && <Text style={[styles.sub, { marginTop: -8 }]}>{subtitle}</Text>}
+    </>
+  );
+}
+
+/**
+ * Folha (sheet) que sobe sobre a tela atual, para criar ou editar algo sem sair dela.
+ * iOS: folha nativa (pageSheet), que fecha também ao arrastar para baixo.
+ * Android: diálogo em tela cheia do Material 3, que fecha com o voltar do sistema.
+ * O erro fica dentro da folha, junto do formulário.
+ */
+export function Sheet({
+  visible,
+  title,
+  subtitle,
+  error,
+  children,
+  ...bar
+}: SheetBar & {
+  visible: boolean;
+  title: string;
+  subtitle?: string;
+  error?: string | null;
+  children: React.ReactNode;
+}) {
+  const { styles } = useTheme();
+  const ios = Platform.OS === 'ios';
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle={ios ? 'pageSheet' : 'fullScreen'}
+      onRequestClose={bar.onClose}
+    >
+      <SafeAreaProvider>
+        <SafeAreaView
+          style={styles.page}
+          edges={ios ? ['left', 'right'] : ['top', 'left', 'right']}
+        >
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={ios ? 'padding' : undefined}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[styles.content, { paddingTop: ios ? 12 : 4 }]}
+            >
+              <SheetHeader title={title} subtitle={subtitle} sheet={bar} />
+              <ErrorText message={error ?? null} />
+              {children}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
 /** Seletor completo de aparência: claro, escuro ou seguir o sistema. */
 export function ThemeSelector() {
   const { preference, setPreference } = useTheme();
