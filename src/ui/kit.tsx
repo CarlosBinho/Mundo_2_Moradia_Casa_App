@@ -110,8 +110,9 @@ export type SheetBar = {
   onClose: () => void;
   /** 'back' quando a folha está num segundo passo (ex.: conferir). */
   closeIcon?: 'xmark' | 'back';
-  action: string;
-  onAction: () => void;
+  /** Ação principal à direita. Sem ação, a barra mostra só o fechar e o título. */
+  action?: string;
+  onAction?: () => void;
   actionDisabled?: boolean;
 };
 
@@ -222,12 +223,17 @@ function SheetHeader({
         >
           {title}
         </Text>
-        <BarButton
-          title={sheet.action}
-          prominent
-          disabled={sheet.actionDisabled}
-          onPress={sheet.onAction}
-        />
+        {sheet.action && sheet.onAction ? (
+          <BarButton
+            title={sheet.action}
+            prominent
+            disabled={sheet.actionDisabled}
+            onPress={sheet.onAction}
+          />
+        ) : (
+          // Mantém o título centralizado quando não há ação.
+          <View style={{ width: 44 }} />
+        )}
       </View>
       {subtitle && <Text style={[styles.sub, { marginTop: -8 }]}>{subtitle}</Text>}
     </>
