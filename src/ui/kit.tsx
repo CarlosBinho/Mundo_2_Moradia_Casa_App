@@ -586,7 +586,12 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      style={({ pressed }) => [style, pressed && { backgroundColor: colors.border }]}
+      android_ripple={{ color: colors.soft }}
+      style={({ pressed }) => [
+        style,
+        // No Android o toque mostra a onda (ripple); no iOS a linha escurece.
+        pressed && Platform.OS !== 'android' && { backgroundColor: colors.border },
+      ]}
     >
       {body}
     </Pressable>
