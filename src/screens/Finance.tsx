@@ -10,7 +10,6 @@ import {
   Busy,
   ErrorText,
   Field,
-  IconButton,
   MonthSwitcher,
   Page,
   Row,
@@ -114,16 +113,11 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
     <Page
       title="Contas"
       subtitle={`${house.name} · sua visão como ${user?.displayName}`}
-      actions={
-        <>
-          <IconButton
-            icon="plus"
-            label="Registrar despesa"
-            onPress={() => navigation.navigate('Form')}
-          />
-          <AccountButton />
-        </>
-      }
+      add={{
+        label: 'Nova despesa',
+        onPress: () => navigation.navigate('Form'),
+      }}
+      actions={<AccountButton />}
       onRefresh={async () => {
         await Promise.all([refresh(), fetchAccounts()]);
       }}
