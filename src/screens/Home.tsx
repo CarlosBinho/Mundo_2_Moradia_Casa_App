@@ -20,6 +20,7 @@ import {
   useTheme,
 } from '@/ui/kit';
 import { DesignIcon, IconName } from '@/ui/DesignIcon';
+import { roundedFont } from '@/ui/theme';
 import { getMemberBalance } from '@/services/expenseService';
 import { leaveHouse, updateHouseName, voteDeleteHouse } from '@/services/houseService';
 import { getCurrentOccurrences } from '@/services/taskService';
@@ -255,6 +256,7 @@ function SummaryCard({
       <Text style={{ fontSize: 13, color: colors.muted }}>{caption}</Text>
       <Text
         style={{
+          ...roundedFont,
           fontSize: 26,
           fontWeight: '700',
           color: colors.ink,

@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 export type ThemeMode = 'light' | 'dark';
 /** Preferência escolhida pelo usuário. 'system' segue a configuração do aparelho. */
@@ -60,6 +60,13 @@ export const darkColors: ThemeColors = {
   warning: '#ffb27a',
 };
 
+/**
+ * Fonte dos títulos e valores. No iOS usa a SF Pro Rounded, versão arredondada da fonte do
+ * sistema (nada a baixar, respeita o tamanho de texto do aparelho). Nas outras plataformas
+ * fica a fonte padrão do sistema.
+ */
+export const roundedFont = Platform.select({ ios: { fontFamily: 'ui-rounded' }, default: {} });
+
 export function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.bg },
@@ -74,6 +81,7 @@ export function createStyles(colors: ThemeColors) {
     },
     // Título grande (Large Title) e subtítulo no tamanho de texto do sistema.
     title: {
+      ...roundedFont,
       fontSize: 34,
       lineHeight: 41,
       fontWeight: '700',
@@ -111,6 +119,7 @@ export function createStyles(colors: ThemeColors) {
     row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
     heading: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink },
     amount: {
+      ...roundedFont,
       fontSize: 34,
       lineHeight: 41,
       fontWeight: '700',
