@@ -596,6 +596,7 @@ export function Row({
   tint = false,
   destructive = false,
   menu = false,
+  chevron = true,
   accessibilityLabel,
 }: {
   title: string;
@@ -612,6 +613,8 @@ export function Row({
   destructive?: boolean;
   /** O toque abre um menu de ações: mostra "…" no lugar da seta. */
   menu?: boolean;
+  /** false em listas de escolha (a marca de seleção fica no lugar da seta). */
+  chevron?: boolean;
   accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
@@ -639,7 +642,7 @@ export function Row({
       ) : null}
       {trailing}
       {onPress && menu ? <DesignIcon name="more" color={colors.muted} /> : null}
-      {onPress && !menu && !tint && !destructive ? <DesignIcon name="next" /> : null}
+      {onPress && chevron && !menu && !tint && !destructive ? <DesignIcon name="next" /> : null}
     </>
   );
   const style = {
