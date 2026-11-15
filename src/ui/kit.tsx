@@ -595,6 +595,7 @@ export function Row({
   onPress,
   tint = false,
   destructive = false,
+  menu = false,
   accessibilityLabel,
 }: {
   title: string;
@@ -609,6 +610,8 @@ export function Row({
   tint?: boolean;
   /** Ação destrutiva em vermelho, sem seta (ex.: "Excluir despesa"). */
   destructive?: boolean;
+  /** O toque abre um menu de ações: mostra "…" no lugar da seta. */
+  menu?: boolean;
   accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
@@ -635,7 +638,8 @@ export function Row({
         </Text>
       ) : null}
       {trailing}
-      {onPress && !tint && !destructive ? <DesignIcon name="next" /> : null}
+      {onPress && menu ? <DesignIcon name="more" color={colors.muted} /> : null}
+      {onPress && !menu && !tint && !destructive ? <DesignIcon name="next" /> : null}
     </>
   );
   const style = {
