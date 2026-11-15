@@ -155,36 +155,47 @@ export function Button({
   title,
   onPress,
   secondary = false,
+  plain = false,
   disabled = false,
   danger = false,
+  icon,
 }: {
   title: string;
   onPress: () => void;
+  /** Cápsula com fundo tingido, para a ação secundária. */
   secondary?: boolean;
+  /** Só texto, sem fundo: ações de menor peso, como "Agora não". */
+  plain?: boolean;
   disabled?: boolean;
   danger?: boolean;
+  icon?: IconName;
 }) {
   const { styles, colors } = useTheme();
+  const textColor = danger
+    ? plain
+      ? colors.danger
+      : colors.onDanger
+    : secondary || plain
+      ? colors.primary
+      : colors.onPrimary;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         styles.button,
+        { flexDirection: 'row', gap: 8 },
         secondary && { backgroundColor: colors.soft },
-        danger && { backgroundColor: colors.danger },
+        plain && { backgroundColor: 'transparent', minHeight: 44, paddingVertical: 10 },
+        danger && !plain && { backgroundColor: colors.danger },
+        pressed && { opacity: 0.7 },
         disabled && { opacity: 0.5 },
       ]}
     >
-      <Text
-        style={[
-          styles.buttonText,
-          secondary && { color: colors.primary },
-          danger && { color: colors.onDanger },
-        ]}
-      >
+      {icon && <DesignIcon name={icon} size={20} color={textColor} strokeWidth={2.2} />}
+      <Text style={[styles.buttonText, { color: textColor }, plain && { fontWeight: '500' }]}>
         {title}
       </Text>
     </Pressable>
