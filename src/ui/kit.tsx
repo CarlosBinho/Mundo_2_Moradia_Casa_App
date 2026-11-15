@@ -1,6 +1,8 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -399,6 +401,31 @@ type BadgeTone = 'tint' | 'success' | 'warning' | 'danger' | 'neutral';
 /** Selo de status em cápsula (ex.: "Sua vez · até 20h", "Comprado"). */
 export function Badge({ text, tone = 'tint' }: { text: string; tone?: BadgeTone }) {
   const { colors, mode } = useTheme();
+  // Quando o selo vira "concluído" (tom de sucesso), ele dá um pequeno salto.
+  // Não anima na primeira exibição nem com "Reduzir movimento" ativo.
+  const scale = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (tone !== 'success') return;
+    let live = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (!live || reduce) return;
+      scale.setValue(0.6);
+      Animated.spring(scale, {
+        toValue: 1,
+        friction: 4,
+        tension: 160,
+        useNativeDriver: true,
+      }).start();
+    });
+    return () => {
+      live = false;
+    };
+  }, [text, tone, scale]);
   const dark = mode === 'dark';
   const palette: Record<BadgeTone, [string, string]> = {
     tint: [colors.soft, colors.primary],
@@ -409,17 +436,18 @@ export function Badge({ text, tone = 'tint' }: { text: string; tone?: BadgeTone 
   };
   const [bg, fg] = palette[tone];
   return (
-    <View
+    <Animated.View
       style={{
         alignSelf: 'flex-start',
         paddingHorizontal: 9,
         paddingVertical: 3,
         borderRadius: 11,
         backgroundColor: bg,
+        transform: [{ scale }],
       }}
     >
       <Text style={{ fontSize: 12, fontWeight: '600', color: fg }}>{text}</Text>
-    </View>
+    </Animated.View>
   );
 }
 
