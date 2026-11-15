@@ -15,6 +15,7 @@ import {
   Page,
   Segmented,
   useTheme,
+  Sheet,
 } from '@/ui/kit';
 import { EmptyState } from '@/ui/EmptyState';
 import * as shoppingService from '@/services/shoppingService';
@@ -286,62 +287,48 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
         />
       )}
 
-      {/* Adicionar ou Editar item */}
-      {!showAddForm ? null : (
-        <View style={styles.card}>
-          <Text style={styles.heading}>
-            {editingItem ? 'Editar Item de Compra' : 'Novo Item de Compra'}
-          </Text>
-          <Field
-            label="Nome do produto"
-            placeholder="Ex: Detergente, Café em pó"
-            value={name}
-            onChangeText={(v) => {
-              setName(v);
-              addRequestId.current = newRequestId();
-            }}
-          />
-          <Field
-            label="Quantidade"
-            placeholder="1"
-            value={quantity}
-            onChangeText={(v) => {
-              setQuantity(v);
-              addRequestId.current = newRequestId();
-            }}
-            keyboardType="number-pad"
-          />
-          <Field
-            label="Observação (opcional)"
-            placeholder="Ex: Marca preferida ou tamanho"
-            value={notes}
-            onChangeText={(v) => {
-              setNotes(v);
-              addRequestId.current = newRequestId();
-            }}
-          />
-
-          <Button
-            title={
-              actionBusy
-                ? 'Salvando...'
-                : editingItem
-                  ? 'Salvar alterações'
-                  : 'Confirmar e adicionar'
-            }
-            disabled={actionBusy}
-            onPress={() => void handleSaveItem()}
-          />
-          <Button
-            title="Cancelar"
-            plain
-            disabled={actionBusy}
-            onPress={() => {
-              resetForm();
-            }}
-          />
-        </View>
-      )}
+      {/* Adicionar ou editar item: folha sobre a tela */}
+      <Sheet
+        visible={showAddForm}
+        title={editingItem ? 'Editar item' : 'Novo item'}
+        subtitle="Todos da casa poderão acompanhar o item."
+        error={error}
+        onClose={() => {
+          if (!actionBusy) resetForm();
+        }}
+        action={actionBusy ? 'Salvando…' : editingItem ? 'Salvar' : 'Adicionar'}
+        actionDisabled={actionBusy}
+        onAction={() => void handleSaveItem()}
+      >
+        <Field
+          label="Nome do produto"
+          placeholder="Ex: Detergente, Café em pó"
+          value={name}
+          onChangeText={(v) => {
+            setName(v);
+            addRequestId.current = newRequestId();
+          }}
+        />
+        <Field
+          label="Quantidade"
+          placeholder="1"
+          value={quantity}
+          onChangeText={(v) => {
+            setQuantity(v);
+            addRequestId.current = newRequestId();
+          }}
+          keyboardType="number-pad"
+        />
+        <Field
+          label="Observação (opcional)"
+          placeholder="Ex: Marca preferida ou tamanho"
+          value={notes}
+          onChangeText={(v) => {
+            setNotes(v);
+            addRequestId.current = newRequestId();
+          }}
+        />
+      </Sheet>
 
       {/* Ações em lote */}
       {!busy && tab === 'in_cart' && filteredActiveItems.length > 0 && (
