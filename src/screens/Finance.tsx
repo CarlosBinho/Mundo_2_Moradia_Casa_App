@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, usePreventRemove } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -109,6 +109,13 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
   }
   const total = items.reduce((s, e) => s + e.totalCents, 0);
   const visible = tab === 'expenses' ? details : details.filter((d) => expenses.pending(d) > 0);
+  const monthSwitcher = tab === 'expenses' && (
+    <MonthSwitcher
+      label={formatCompetence(month)}
+      onPrevious={() => shift(-1)}
+      onNext={() => shift(1)}
+    />
+  );
   return (
     <Page
       title="Contas"
@@ -122,18 +129,14 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
         await Promise.all([refresh(), fetchAccounts()]);
       }}
     >
-      {tab === 'expenses' && (
-        <MonthSwitcher
-          label={formatCompetence(month)}
-          onPrevious={() => shift(-1)}
-          onNext={() => shift(1)}
-        />
-      )}
+      {/* iOS: mês e depois o controle segmentado. Android: abas logo abaixo do título. */}
+      {Platform.OS !== 'android' && monthSwitcher}
       <Segmented
         options={['Despesas da casa', 'Quem falta pagar']}
         selected={tab === 'expenses' ? 0 : 1}
         onChange={(i) => setTab(i === 0 ? 'expenses' : 'pending')}
       />
+      {Platform.OS === 'android' && monthSwitcher}
       {busy ? (
         <Busy />
       ) : error ? (
