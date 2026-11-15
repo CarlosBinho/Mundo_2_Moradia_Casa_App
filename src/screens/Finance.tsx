@@ -1,10 +1,11 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import {
+  BarButton,
   Button,
   Busy,
   ErrorText,
@@ -207,7 +208,6 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
     [version, setVersion] = useState(0),
-    [deleting, setDeleting] = useState(false),
     [payer, setPayer] = useState<string | null>(null),
     [amount, setAmount] = useState('');
   const request = useRef(newRequestId()),
@@ -238,13 +238,13 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
       };
     }, [route.params.expenseId, user, version]),
   );
-  async function act() {
+  async function act(mode: 'delete' | 'pay') {
     if (!detail || lock.current) return;
     lock.current = true;
     setBusy(true);
     setError(null);
     try {
-      if (deleting) {
+      if (mode === 'delete') {
         await expenses.deleteExpense(
           detail.expense.id,
           user!.uid,
@@ -270,6 +270,20 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
       lock.current = false;
     }
   }
+  /** Confirmação nativa: alerta do sistema com Cancelar e Excluir (destrutivo). */
+  function confirmDelete() {
+    if (!detail) return;
+    request.current = newRequestId();
+    Alert.alert(
+      `Excluir “${detail.expense.title}”?`,
+      'Esta despesa deixará de aparecer na lista e nos totais da casa.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Excluir', style: 'destructive', onPress: () => void act('delete') },
+      ],
+    );
+  }
+  const isAuthor = !!detail && user?.uid === detail.expense.authorId;
   return (
     <Page
       title={detail ? detail.expense.title : 'Detalhes da despesa'}
@@ -277,6 +291,14 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
         detail ? `Detalhes do gasto da casa · ${formatDate(detail.expense.date)}` : undefined
       }
       back={() => navigation.goBack()}
+      actions={
+        isAuthor && !payer ? (
+          <BarButton
+            title="Editar"
+            onPress={() => navigation.navigate('Form', { expenseId: detail!.expense.id })}
+          />
+        ) : undefined
+      }
       onRefresh={async () => {
         setError(null);
         try {
@@ -305,45 +327,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
                 : 'Cada pessoa paga diretamente fora da casa.'}
             </Text>
           </View>
-          {user?.uid === detail.expense.authorId && !deleting && !payer && (
-            <View style={[styles.row, { gap: 10 }]}>
-              <View style={{ flex: 1 }}>
-                <Button
-                  title="Editar"
-                  icon="pencil"
-                  secondary
-                  onPress={() => navigation.navigate('Form', { expenseId: detail.expense.id })}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button
-                  title="Excluir"
-                  icon="trash"
-                  plain
-                  danger
-                  onPress={() => {
-                    setDeleting(true);
-                    request.current = newRequestId();
-                  }}
-                />
-              </View>
-            </View>
-          )}
-          {deleting ? (
-            <View style={[styles.card, { alignItems: 'stretch' }]}>
-              <Text style={[styles.heading, { textAlign: 'center' }]}>Excluir esta despesa?</Text>
-              <Text style={[styles.sub, { textAlign: 'center' }]}>
-                Esta despesa deixará de aparecer na lista e nos totais da casa.
-              </Text>
-              <Button
-                title={busy ? 'Aguarde…' : 'Sim, excluir despesa'}
-                danger
-                disabled={busy}
-                onPress={() => void act()}
-              />
-              <Button title="Cancelar" plain disabled={busy} onPress={() => setDeleting(false)} />
-            </View>
-          ) : payer ? (
+          {payer ? (
             <View style={styles.card}>
               <Text style={styles.heading}>Registrar pagamento de {name(payer)}</Text>
               <Text style={styles.sub}>
@@ -361,7 +345,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
               <Button
                 title={busy ? 'Aguarde…' : 'Confirmar pagamento'}
                 disabled={busy}
-                onPress={() => void act()}
+                onPress={() => void act('pay')}
               />
               <Button title="Cancelar" plain disabled={busy} onPress={() => setPayer(null)} />
             </View>
@@ -420,6 +404,15 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
                   />
                 ))}
               </Section>
+              {isAuthor && (
+                <Section>
+                  <Row
+                    title={busy ? 'Excluindo…' : 'Excluir despesa'}
+                    destructive
+                    onPress={busy ? undefined : confirmDelete}
+                  />
+                </Section>
+              )}
             </>
           )}
         </>
@@ -431,7 +424,6 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
           secondary
           onPress={() => {
             setPayer(null);
-            setDeleting(false);
             setVersion((v) => v + 1);
           }}
         />
