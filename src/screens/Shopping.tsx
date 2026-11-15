@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import {
-  Badge,
   Button,
   Busy,
   ErrorText,
@@ -13,11 +12,15 @@ import {
   IconButton,
   MonthSwitcher,
   Page,
+  Row,
+  Section,
   Segmented,
   useTheme,
   Sheet,
 } from '@/ui/kit';
 import { EmptyState } from '@/ui/EmptyState';
+import { useActionSheet } from '@/ui/ActionSheet';
+import { DesignIcon } from '@/ui/DesignIcon';
 import { AccountButton } from '@/ui/AccountButton';
 import * as shoppingService from '@/services/shoppingService';
 import { ShoppingItem, ShoppingItemStatus } from '@/types/shopping';
@@ -35,7 +38,7 @@ export function ShoppingScreen({
   navigation,
   route,
 }: NativeStackScreenProps<MainRoutes, 'Shopping'>) {
-  const { styles, colors } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAuth();
   const { house, members, refresh } = useSession();
 
@@ -113,6 +116,8 @@ export function ShoppingScreen({
       setShowAddForm(true);
     }
   }, [route.params?.create]);
+
+  const [showActions, actionSheet] = useActionSheet();
 
   function resetForm() {
     setName('');
@@ -380,64 +385,54 @@ export function ShoppingScreen({
             message={`Os itens comprados em ${formatCompetence(month)} aparecem aqui.`}
           />
         ) : (
-          monthlyBoughtEntries.map((entry) => {
-            const { item, boughtAt, boughtBy, quantity: boughtQty } = entry;
-            const isCurrentlyBought = item.status === 'bought';
-
-            return (
-              <View key={entry.key} style={styles.card}>
-                <View style={styles.row}>
-                  <Text style={[styles.heading, { flex: 1 }]}>
-                    {boughtQty}x {item.name}
-                  </Text>
-                  <Badge text="Comprado" tone="success" />
-                </View>
-
-                {!!item.notes && <Text style={styles.sub}>Obs: {item.notes}</Text>}
-                <Text style={[styles.sub, { fontSize: 12, color: colors.success }]}>
-                  Comprado em {formatDateTime(boughtAt)} por {getMemberName(boughtBy)}
-                </Text>
-                <Text style={[styles.sub, { fontSize: 12 }]}>
-                  Adicionado originalmente por {getMemberName(item.addedBy)} em{' '}
-                  {formatDate(item.addedAt)}
-                </Text>
-                {!isCurrentlyBought && (
-                  <Text style={[styles.sub, { fontSize: 12, color: colors.primary }]}>
-                    Status atual: {item.status === 'in_cart' ? 'No carrinho' : 'Pendente'} novamente
-                    na lista ativa (histórico de compra preservado)
-                  </Text>
-                )}
-
-                <View style={{ marginTop: 8, gap: 8 }}>
-                  <Button
-                    title="Lançar como despesa"
-                    disabled={actionBusy}
-                    onPress={() =>
-                      navigation.navigate('Form', {
-                        initialTitle: buildExpenseTitle([{ name: item.name, quantity: boughtQty }]),
-                      })
-                    }
-                  />
-                  {isCurrentlyBought && (
-                    <Button
-                      title="Adicionar à lista novamente"
-                      icon="repeat"
-                      secondary
-                      disabled={actionBusy}
-                      onPress={() => void handleStatusChange(item, 'pending')}
-                    />
-                  )}
-                  <Button
-                    title="Excluir item"
-                    plain
-                    danger
-                    disabled={actionBusy}
-                    onPress={() => void handleDelete(item.id)}
-                  />
-                </View>
-              </View>
-            );
-          })
+          <Section header={`Comprados em ${formatCompetence(month)}`}>
+            {monthlyBoughtEntries.map((entry) => {
+              const { item, boughtAt, boughtBy, quantity: boughtQty } = entry;
+              const isCurrentlyBought = item.status === 'bought';
+              return (
+                <Row
+                  key={entry.key}
+                  leading={<DesignIcon name="check" size={26} color={colors.success} />}
+                  title={item.name}
+                  subtitle={`${boughtQty} un. · ${getMemberName(boughtBy)} · ${formatDateTime(boughtAt)}${
+                    isCurrentlyBought ? '' : ' · de volta à lista'
+                  }`}
+                  menu
+                  accessibilityLabel={`${item.name}, comprado por ${getMemberName(boughtBy)}. Abrir ações`}
+                  onPress={() =>
+                    showActions({
+                      title: item.name,
+                      message: `Adicionado por ${getMemberName(item.addedBy)} em ${formatDate(item.addedAt)}.`,
+                      options: [
+                        {
+                          label: 'Lançar como despesa',
+                          onPress: () =>
+                            navigation.navigate('Form', {
+                              initialTitle: buildExpenseTitle([
+                                { name: item.name, quantity: boughtQty },
+                              ]),
+                            }),
+                        },
+                        ...(isCurrentlyBought
+                          ? [
+                              {
+                                label: 'Adicionar à lista novamente',
+                                onPress: () => void handleStatusChange(item, 'pending'),
+                              },
+                            ]
+                          : []),
+                        {
+                          label: 'Excluir item',
+                          destructive: true,
+                          onPress: () => void handleDelete(item.id),
+                        },
+                      ],
+                    })
+                  }
+                />
+              );
+            })}
+          </Section>
         )
       ) : filteredActiveItems.length === 0 ? (
         <EmptyState
@@ -450,88 +445,93 @@ export function ShoppingScreen({
           }
         />
       ) : (
-        filteredActiveItems.map((item) => (
-          <View key={item.id} style={styles.card}>
-            <View style={styles.row}>
-              <Text style={[styles.heading, { flex: 1 }]}>
-                {item.quantity}x {item.name}
-              </Text>
-              <Badge
-                text={item.status === 'in_cart' ? 'No carrinho' : 'Pendente'}
-                tone={item.status === 'in_cart' ? 'warning' : 'neutral'}
-              />
-            </View>
-
-            {!!item.notes && <Text style={styles.sub}>Obs: {item.notes}</Text>}
-            <Text style={[styles.sub, { fontSize: 12 }]}>
-              Adicionado por {getMemberName(item.addedBy)} em {formatDate(item.addedAt)}
-            </Text>
-            {item.lastChangedBy !== item.addedBy && (
-              <Text style={[styles.sub, { fontSize: 12 }]}>
-                Última alteração por {getMemberName(item.lastChangedBy)} em{' '}
-                {formatDateTime(item.lastChangedAt)}
-              </Text>
-            )}
-            {!!item.lastBoughtAt && (
-              <Text style={[styles.sub, { fontSize: 12, color: colors.success }]}>
-                Última compra anterior em {formatDate(item.lastBoughtAt)} por{' '}
-                {getMemberName(item.lastBoughtBy || item.lastChangedBy)}
-              </Text>
-            )}
-
-            {/* Ações de Estado */}
-            <View style={{ marginTop: 8, gap: 8 }}>
-              {item.status === 'pending' && (
-                <Button
-                  title="Colocar no carrinho"
-                  icon="cart"
-                  disabled={actionBusy}
-                  onPress={() => void handleStatusChange(item, 'in_cart')}
-                />
-              )}
-
-              {item.status === 'in_cart' && (
-                <>
-                  <Button
-                    title="Confirmar compra"
-                    icon="checkmark"
+        <Section header={tab === 'pending' ? 'A comprar' : 'No carrinho'}>
+          {filteredActiveItems.map((item) => {
+            const inCart = item.status === 'in_cart';
+            const subtitle = [
+              `${item.quantity} un.`,
+              item.notes,
+              `Adicionado por ${getMemberName(item.addedBy)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <Row
+                key={item.id}
+                leading={
+                  // Toque rápido: pendente → carrinho → comprado.
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      inCart
+                        ? `Confirmar compra de ${item.name}`
+                        : `Colocar ${item.name} no carrinho`
+                    }
                     disabled={actionBusy}
-                    onPress={() => void handleStatusChange(item, 'bought')}
-                  />
-                  <Button
-                    title="Confirmar e lançar despesa"
-                    secondary
-                    disabled={actionBusy}
-                    onPress={() => void handleConfirmAndCreateExpense([item])}
-                  />
-                  <Button
-                    title="Voltar para pendente"
-                    plain
-                    disabled={actionBusy}
-                    onPress={() => void handleStatusChange(item, 'pending')}
-                  />
-                </>
-              )}
-
-              <Button
-                title="Editar item"
-                icon="pencil"
-                plain
-                disabled={actionBusy}
-                onPress={() => startEditItem(item)}
+                    hitSlop={8}
+                    onPress={() => void handleStatusChange(item, inCart ? 'bought' : 'in_cart')}
+                    style={{
+                      width: 32,
+                      height: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <DesignIcon
+                      name={inCart ? 'cart' : 'circle'}
+                      size={26}
+                      color={inCart ? colors.primary : colors.muted}
+                    />
+                  </Pressable>
+                }
+                title={item.name}
+                subtitle={subtitle}
+                menu
+                accessibilityLabel={`${item.name}, ${inCart ? 'no carrinho' : 'pendente'}. Abrir ações`}
+                onPress={() =>
+                  showActions({
+                    title: item.name,
+                    message:
+                      item.lastChangedBy !== item.addedBy
+                        ? `Última alteração por ${getMemberName(item.lastChangedBy)} em ${formatDateTime(item.lastChangedAt)}.`
+                        : `Adicionado por ${getMemberName(item.addedBy)} em ${formatDate(item.addedAt)}.`,
+                    options: [
+                      ...(inCart
+                        ? [
+                            {
+                              label: 'Confirmar compra',
+                              onPress: () => void handleStatusChange(item, 'bought'),
+                            },
+                            {
+                              label: 'Confirmar e lançar despesa',
+                              onPress: () => void handleConfirmAndCreateExpense([item]),
+                            },
+                            {
+                              label: 'Voltar para pendente',
+                              onPress: () => void handleStatusChange(item, 'pending'),
+                            },
+                          ]
+                        : [
+                            {
+                              label: 'Colocar no carrinho',
+                              onPress: () => void handleStatusChange(item, 'in_cart'),
+                            },
+                          ]),
+                      { label: 'Editar item', onPress: () => startEditItem(item) },
+                      {
+                        label: 'Excluir item',
+                        destructive: true,
+                        onPress: () => void handleDelete(item.id),
+                      },
+                    ],
+                  })
+                }
               />
-
-              <Button
-                title="Excluir item"
-                plain
-                danger
-                disabled={actionBusy}
-                onPress={() => void handleDelete(item.id)}
-              />
-            </View>
-          </View>
-        ))
+            );
+          })}
+        </Section>
       )}
+      {actionSheet}
     </Page>
   );
 }
