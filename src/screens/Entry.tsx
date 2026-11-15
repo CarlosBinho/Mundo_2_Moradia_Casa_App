@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, ErrorText, Field, IconTile, Page, useTheme } from '@/ui/kit';
+import { Button, ErrorText, Field, IconTile, Page, Row, Section, useTheme } from '@/ui/kit';
 import * as houses from '@/services/houseService';
 import { newRequestId } from '@/services/api';
 export function Entry() {
@@ -131,7 +131,7 @@ export function Entry() {
   );
 }
 export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
-  const { styles, colors } = useTheme();
+  const { styles } = useTheme();
   const { user, signOut, deleteAccount } = useAuth();
   const [mode, setMode] = useState<'choice' | 'create' | 'join'>('choice');
   const [value, setValue] = useState(''),
@@ -194,16 +194,32 @@ export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
     >
       {mode === 'choice' ? (
         <>
-          <Button title="Criar uma casa" onPress={() => change('create')} />
-          <Button title="Tenho um código de convite" secondary onPress={() => change('join')} />
-          <Button
-            title="Sair da conta"
-            secondary
-            onPress={() => void signOut().catch((e) => setError(e.message))}
-          />
+          <Section>
+            <Row
+              icon="house"
+              title="Criar uma casa"
+              subtitle="Comece um grupo e convide quem mora com você."
+              onPress={() => change('create')}
+            />
+            <Row
+              icon="key"
+              iconColor="#636369"
+              title="Tenho um código de convite"
+              subtitle="Entre usando o código compartilhado pela sua casa."
+              onPress={() => change('join')}
+            />
+          </Section>
+          <Section header="Conta">
+            <Row
+              tint
+              title="Sair da conta"
+              onPress={() => void signOut().catch((e) => setError(e.message))}
+            />
+          </Section>
           {!confirmDelete ? (
             <Button
               title="Excluir minha conta"
+              plain
               danger
               onPress={() => {
                 setError(null);
@@ -211,7 +227,7 @@ export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
               }}
             />
           ) : (
-            <View style={[styles.card, { borderColor: colors.danger }]}>
+            <View style={styles.card}>
               <Text style={styles.heading}>Excluir sua conta?</Text>
               <Text style={styles.sub}>
                 Esta ação é permanente e não poderá ser desfeita. Seu acesso ao aplicativo será
@@ -234,7 +250,7 @@ export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
               />
               <Button
                 title="Cancelar"
-                secondary
+                plain
                 disabled={deleting}
                 onPress={() => {
                   setConfirmDelete(false);
