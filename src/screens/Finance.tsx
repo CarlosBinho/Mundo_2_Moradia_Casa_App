@@ -577,9 +577,19 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
     members.find((m) => m.userId === recipient)?.displayName || 'Ninguém — pagamento direto';
   return (
     <Page
-      title={review ? 'Conferir despesa' : id ? 'Editar despesa' : 'Registrar despesa'}
-      subtitle="Informe os valores que ainda faltam pagar."
-      back={() => (review ? setReview(false) : navigation.goBack())}
+      title={review ? 'Conferir despesa' : id ? 'Editar despesa' : 'Nova despesa'}
+      subtitle={
+        review
+          ? 'Confira quem recebe e os valores pendentes.'
+          : 'Informe os valores que ainda faltam pagar.'
+      }
+      sheet={{
+        closeIcon: review ? 'back' : 'xmark',
+        onClose: () => (review ? setReview(false) : navigation.goBack()),
+        action: review ? (busy ? 'Salvando…' : 'Salvar') : 'Avançar',
+        actionDisabled: busy || loading || loadFailed,
+        onAction: () => (review ? void save() : preview()),
+      }}
     >
       {loading ? (
         <Busy />
@@ -603,12 +613,6 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
               />
             ))}
           </Section>
-          <Button
-            title={busy ? 'Salvando…' : 'Salvar despesa'}
-            disabled={busy}
-            onPress={() => void save()}
-          />
-          <Button title="Voltar e editar" plain disabled={busy} onPress={() => setReview(false)} />
         </>
       ) : (
         <>
@@ -744,7 +748,6 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
               )}
             </View>
           ))}
-          <Button title="Conferir despesa" onPress={preview} />
         </>
       )}
       <ErrorText message={error} />
