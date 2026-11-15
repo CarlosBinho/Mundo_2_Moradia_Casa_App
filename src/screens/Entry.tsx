@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, ErrorText, Field, Page, useTheme } from '@/ui/kit';
+import { Button, ErrorText, Field, IconTile, Page, useTheme } from '@/ui/kit';
 import * as houses from '@/services/houseService';
 import { newRequestId } from '@/services/api';
 export function Entry() {
@@ -46,14 +46,29 @@ export function Entry() {
         title={'Sua casa,\nno mesmo ritmo.'}
         subtitle="Contas claras e mais espaço para conviver."
       >
-        <View style={[styles.card, { marginVertical: 35 }]}>
-          <Text style={styles.heading}>Organize os gastos da casa</Text>
-          <Text style={styles.sub}>
-            Veja o que falta pagar, para quem e o que já foi registrado.
-          </Text>
+        <View style={{ gap: 22, marginVertical: 24 }}>
+          {(
+            [
+              [
+                'wallet',
+                'Contas claras',
+                'Veja o que falta pagar, para quem e o que já foi registrado.',
+              ],
+              ['check', 'Tarefas divididas', 'Rodízio automático, sem precisar perguntar.'],
+              ['cart', 'Compras em dia', 'Uma lista só para toda a casa.'],
+            ] as const
+          ).map(([icon, title, text]) => (
+            <View key={title} style={[styles.row, { justifyContent: 'flex-start', gap: 16 }]}>
+              <IconTile icon={icon} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.heading}>{title}</Text>
+                <Text style={styles.sub}>{text}</Text>
+              </View>
+            </View>
+          ))}
         </View>
         <Button title="Criar minha conta" onPress={() => change('signup')} />
-        <Button title="Já tenho uma conta" secondary onPress={() => change('login')} />
+        <Button title="Já tenho uma conta" plain onPress={() => change('login')} />
         <ErrorText message={auth.error} />
       </Page>
     );
@@ -104,11 +119,11 @@ export function Entry() {
         onPress={() => void submit()}
       />
       {mode === 'login' && (
-        <Button title="Esqueci minha senha" secondary onPress={() => change('reset')} />
+        <Button title="Esqueci minha senha" plain onPress={() => change('reset')} />
       )}
       <Button
         title={mode === 'login' ? 'Não tenho conta — criar conta' : 'Já tenho conta — entrar'}
-        secondary
+        plain
         disabled={busy}
         onPress={() => change(mode === 'login' ? 'signup' : 'login')}
       />
