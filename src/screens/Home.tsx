@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -301,6 +301,13 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
   const [savingHouseName, setSavingHouseName] = useState(false);
   const [notice, setNotice] = useState('');
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -484,7 +491,8 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
             void Clipboard.setStringAsync(house.inviteCode)
               .then(() => {
                 setCopied(true);
-                setTimeout(() => setCopied(false), 2500);
+                if (copiedTimer.current) clearTimeout(copiedTimer.current);
+                copiedTimer.current = setTimeout(() => setCopied(false), 2500);
               })
               .catch(() => setError('Não foi possível copiar o código.'))
           }
