@@ -19,6 +19,7 @@ import {
   Segmented,
   useTheme,
 } from '@/ui/kit';
+import { EmptyState } from '@/ui/EmptyState';
 import * as taskService from '@/services/taskService';
 import * as notificationService from '@/services/notificationService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
@@ -667,9 +668,11 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
         <>
           <Text style={styles.heading}>Tarefas configuradas na casa</Text>
           {tasks.length === 0 ? (
-            <View style={styles.card}>
-              <Text style={styles.sub}>Nenhuma tarefa ativa cadastrada no momento.</Text>
-            </View>
+            <EmptyState
+              illustration="tarefas"
+              title="Nenhuma tarefa ainda"
+              message="Combine a rotina uma vez: o aplicativo avisa quem é a vez de cada um."
+            />
           ) : (
             tasks.map((task) => {
               const isConfirmingDeactivate = confirmDeactivateId === task.id;
@@ -776,15 +779,17 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                 : 'Escala atual da casa'}
           </Text>
           {displayedOccurrences.length === 0 ? (
-            <View style={styles.card}>
-              <Text style={styles.sub}>
-                {tab === 'mine'
-                  ? 'Você não tem tarefas pendentes. Parabéns!'
+            <EmptyState
+              illustration="tarefas"
+              title={tab === 'history' ? 'Nada registrado neste mês' : 'Tudo em dia por aqui'}
+              message={
+                tab === 'mine'
+                  ? 'Você não tem tarefas pendentes. Quando for sua vez, ela aparece aqui.'
                   : tab === 'history'
-                    ? 'Nenhuma ocorrência registrada neste mês.'
-                    : 'Nenhuma ocorrência pendente no momento.'}
-              </Text>
-            </View>
+                    ? 'As tarefas concluídas neste mês aparecem aqui.'
+                    : 'Nenhuma tarefa pendente na casa no momento.'
+              }
+            />
           ) : (
             displayedOccurrences.map((occ) => {
               const taskObj = getTaskById(occ.taskId);
