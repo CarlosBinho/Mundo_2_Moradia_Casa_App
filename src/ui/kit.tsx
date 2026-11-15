@@ -50,10 +50,67 @@ export function IconButton({
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <DesignIcon name={icon} size={icon === 'back' || icon === 'next' ? 20 : 22} />
+      <DesignIcon
+        name={icon}
+        size={icon === 'back' || icon === 'next' || icon === 'xmark' ? 20 : 22}
+      />
     </Pressable>
   );
 }
+
+/** Botão de texto em cápsula da barra (ex.: Editar). `prominent` usa a cor do app. */
+export function BarButton({
+  title,
+  onPress,
+  prominent = false,
+  disabled = false,
+}: {
+  title: string;
+  onPress: () => void;
+  prominent?: boolean;
+  disabled?: boolean;
+}) {
+  const { colors, mode } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        paddingHorizontal: 18,
+        borderRadius: 22,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: prominent ? colors.primary : colors.surface,
+        borderWidth: prominent ? 0 : 1,
+        borderColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)',
+        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
+      })}
+    >
+      <Text
+        style={{
+          fontSize: 17,
+          fontWeight: prominent ? '600' : '500',
+          color: prominent ? colors.onPrimary : colors.ink,
+        }}
+      >
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Barra de uma folha (sheet): fechar ou voltar à esquerda, título no centro e ação principal à direita. */
+export type SheetBar = {
+  onClose: () => void;
+  /** 'back' quando a folha está num segundo passo (ex.: conferir). */
+  closeIcon?: 'xmark' | 'back';
+  action: string;
+  onAction: () => void;
+  actionDisabled?: boolean;
+};
 
 export function Page({
   title,
@@ -63,6 +120,7 @@ export function Page({
   actions,
   onRefresh,
   refreshing,
+  sheet,
 }: {
   title: string;
   subtitle?: string;
@@ -72,6 +130,8 @@ export function Page({
   actions?: React.ReactNode;
   onRefresh?: () => Promise<void> | void;
   refreshing?: boolean;
+  /** Mostra a barra de folha (iOS 26) no lugar do título grande. */
+  sheet?: SheetBar;
 }) {
   const { styles, colors } = useTheme();
   const inTabs = React.useContext(TabInsetContext);
@@ -106,17 +166,45 @@ export function Page({
             ) : undefined
           }
         >
-          {/* Barra de navegação: voltar à esquerda e ações à direita, como no iOS. */}
-          <View style={[styles.row, { minHeight: 52 }]}>
-            {back ? <IconButton icon="back" label="Voltar" onPress={back} /> : <View />}
-            {actions ? <View style={[styles.row, { gap: 10 }]}>{actions}</View> : null}
-          </View>
-          <View style={{ gap: 4, marginTop: -8 }}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {title}
-            </Text>
-            {subtitle && <Text style={styles.sub}>{subtitle}</Text>}
-          </View>
+          {sheet ? (
+            <>
+              <View style={[styles.row, { minHeight: 60 }]}>
+                <IconButton
+                  icon={sheet.closeIcon ?? 'xmark'}
+                  label={sheet.closeIcon === 'back' ? 'Voltar' : 'Fechar'}
+                  onPress={sheet.onClose}
+                />
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  style={[styles.heading, { flex: 1, textAlign: 'center' }]}
+                >
+                  {title}
+                </Text>
+                <BarButton
+                  title={sheet.action}
+                  prominent
+                  disabled={sheet.actionDisabled}
+                  onPress={sheet.onAction}
+                />
+              </View>
+              {subtitle && <Text style={[styles.sub, { marginTop: -8 }]}>{subtitle}</Text>}
+            </>
+          ) : (
+            <>
+              {/* Barra de navegação: voltar à esquerda e ações à direita, como no iOS. */}
+              <View style={[styles.row, { minHeight: 52 }]}>
+                {back ? <IconButton icon="back" label="Voltar" onPress={back} /> : <View />}
+                {actions ? <View style={[styles.row, { gap: 10 }]}>{actions}</View> : null}
+              </View>
+              <View style={{ gap: 4, marginTop: -8 }}>
+                <Text accessibilityRole="header" style={styles.title}>
+                  {title}
+                </Text>
+                {subtitle && <Text style={styles.sub}>{subtitle}</Text>}
+              </View>
+            </>
+          )}
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -401,6 +489,7 @@ export function Row({
   trailing,
   onPress,
   tint = false,
+  destructive = false,
   accessibilityLabel,
 }: {
   title: string;
@@ -413,6 +502,8 @@ export function Row({
   onPress?: () => void;
   /** Título na cor de destaque (ex.: "Registrar meu pagamento"). */
   tint?: boolean;
+  /** Ação destrutiva em vermelho, sem seta (ex.: "Excluir despesa"). */
+  destructive?: boolean;
   accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
@@ -420,7 +511,13 @@ export function Row({
     <>
       {leading ?? (icon ? <IconTile icon={icon} color={iconColor} /> : null)}
       <View style={{ flex: 1, gap: 1 }}>
-        <Text style={{ fontSize: 17, lineHeight: 22, color: tint ? colors.primary : colors.ink }}>
+        <Text
+          style={{
+            fontSize: 17,
+            lineHeight: 22,
+            color: destructive ? colors.danger : tint ? colors.primary : colors.ink,
+          }}
+        >
           {title}
         </Text>
         {subtitle ? (
@@ -433,7 +530,7 @@ export function Row({
         </Text>
       ) : null}
       {trailing}
-      {onPress && !tint ? <DesignIcon name="next" /> : null}
+      {onPress && !tint && !destructive ? <DesignIcon name="next" /> : null}
     </>
   );
   const style = {

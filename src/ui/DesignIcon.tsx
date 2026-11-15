@@ -34,6 +34,7 @@ const paths = {
     '<path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0"/><path d="M12 19v.01"/><path d="M3 3l18 18"/>',
   circle: '<circle cx="12" cy="12" r="9"/>',
   checkmark: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+  xmark: '<path d="M6 6l12 12M18 6 6 18"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
