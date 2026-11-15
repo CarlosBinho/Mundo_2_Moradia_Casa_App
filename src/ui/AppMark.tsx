@@ -26,6 +26,8 @@ export function AppMark({ size = 80 }: { size?: number }) {
         shadowOffset: { width: 0, height: 6 },
         elevation: 6,
         borderRadius: size * 0.22,
+        // A sombra do Android (elevation) precisa de fundo para aparecer.
+        backgroundColor: '#4A23B5',
       }}
     >
       <SvgXml xml={xml} width={size} height={size} />
