@@ -34,6 +34,7 @@ import { DesignIcon } from '@/ui/DesignIcon';
 import { EmptyState } from '@/ui/EmptyState';
 import { AccountButton } from '@/ui/AccountButton';
 import { PaidChart } from '@/ui/PaidChart';
+import { useActionSheet } from '@/ui/ActionSheet';
 export type MainRoutes = {
   Home: undefined;
   Accounts: undefined;
@@ -461,7 +462,6 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
     [review, setReview] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [picker, setPicker] = useState(false),
     [dirty, setDirty] = useState(false);
   const saved = useRef(false);
   const request = useRef(newRequestId()),
@@ -599,6 +599,7 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
       setBusy(false);
     }
   }
+  const [showActions, actionSheet] = useActionSheet();
   const recipientName =
     members.find((m) => m.userId === recipient)?.displayName || 'Ninguém — pagamento direto';
   return (
@@ -678,36 +679,28 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
             accessibilityRole="button"
             accessibilityLabel="Selecionar quem recebe"
             disabled={frozen}
-            onPress={() => setPicker(!picker)}
+            onPress={() =>
+              // Escolha em menu do sistema (iOS) / folha inferior (Android).
+              showActions({
+                title: 'Quem vai receber?',
+                message: 'Os valores pendentes serão pagos para esta pessoa.',
+                options: [
+                  ...members.map((m) => ({ id: m.userId as string | null, name: m.displayName })),
+                  { id: null, name: 'Ninguém — pagamento direto' },
+                ].map((m) => ({
+                  label: `${m.name}${recipient === m.id ? ' ✓' : ''}`,
+                  onPress: () => {
+                    setRecipient(m.id);
+                    changed();
+                  },
+                })),
+              })
+            }
             style={[styles.input, styles.row]}
           >
             <Text style={{ fontSize: 17, color: colors.primary }}>{recipientName}</Text>
             <DesignIcon name="dropdown" color={colors.primary} />
           </Pressable>
-          {picker && (
-            <Section>
-              {[
-                ...members.map((m) => ({ id: m.userId, name: m.displayName })),
-                { id: null, name: 'Ninguém — pagamento direto' },
-              ].map((m) => (
-                <Row
-                  key={m.id || 'direct'}
-                  title={m.name}
-                  accessibilityLabel={m.name}
-                  trailing={
-                    recipient === m.id ? (
-                      <DesignIcon name="checkmark" size={20} color={colors.primary} />
-                    ) : undefined
-                  }
-                  onPress={() => {
-                    setRecipient(m.id);
-                    setPicker(false);
-                    changed();
-                  }}
-                />
-              ))}
-            </Section>
-          )}
           {frozen ? (
             <Text style={styles.sub}>
               Há pagamentos registrados. Apenas título e data podem ser alterados.
@@ -778,6 +771,7 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
           ))}
         </>
       )}
+      {actionSheet}
     </Page>
   );
 }
