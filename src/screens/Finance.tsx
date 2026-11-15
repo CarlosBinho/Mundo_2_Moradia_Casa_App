@@ -16,6 +16,7 @@ import {
   Row,
   Section,
   Segmented,
+  Sheet,
   useTheme,
 } from '@/ui/kit';
 import * as expenses from '@/services/expenseService';
@@ -330,94 +331,100 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
                 : 'Cada pessoa paga diretamente fora da casa.'}
             </Text>
           </View>
-          {payer ? (
-            <View style={styles.card}>
-              <Text style={styles.heading}>Registrar pagamento de {name(payer)}</Text>
-              <Text style={styles.sub}>
-                Confirme somente um pagamento já realizado fora do aplicativo.
-              </Text>
-              <Field
-                label="Valor pago (R$)"
-                keyboardType="decimal-pad"
-                value={amount}
-                onChangeText={(v) => {
-                  setAmount(v);
-                  request.current = newRequestId();
-                }}
-              />
-              <Button
-                title={busy ? 'Aguarde…' : 'Confirmar pagamento'}
-                disabled={busy}
-                onPress={() => void act('pay')}
-              />
-              <Button title="Cancelar" plain disabled={busy} onPress={() => setPayer(null)} />
-            </View>
-          ) : (
-            <>
-              <Section header="Quanto ainda falta pagar">
-                {detail.splits.flatMap((s) => {
-                  const left = expenses.pending(detail, s.memberId);
-                  const canRegister =
-                    left > 0 &&
-                    (user?.uid === s.memberId || user?.uid === detail.expense.recipientId);
-                  const rows = [
+          <>
+            <Section header="Quanto ainda falta pagar">
+              {detail.splits.flatMap((s) => {
+                const left = expenses.pending(detail, s.memberId);
+                const canRegister =
+                  left > 0 &&
+                  (user?.uid === s.memberId || user?.uid === detail.expense.recipientId);
+                const rows = [
+                  <Row
+                    key={s.memberId}
+                    title={name(s.memberId)}
+                    subtitle={
+                      left
+                        ? `Pagar ${detail.expense.recipientId ? 'para ' + name(detail.expense.recipientId) : 'diretamente fora da casa'}`
+                        : 'Nada pendente'
+                    }
+                    value={formatCurrency(left)}
+                  />,
+                ];
+                if (canRegister)
+                  rows.push(
                     <Row
-                      key={s.memberId}
-                      title={name(s.memberId)}
-                      subtitle={
-                        left
-                          ? `Pagar ${detail.expense.recipientId ? 'para ' + name(detail.expense.recipientId) : 'diretamente fora da casa'}`
-                          : 'Nada pendente'
+                      key={`${s.memberId}-pay`}
+                      tint
+                      title={
+                        user?.uid === s.memberId
+                          ? 'Registrar meu pagamento'
+                          : `Registrar pagamento de ${name(s.memberId)}`
                       }
-                      value={formatCurrency(left)}
+                      onPress={() => {
+                        setPayer(s.memberId);
+                        setAmount(moneyText(left));
+                        request.current = newRequestId();
+                      }}
                     />,
-                  ];
-                  if (canRegister)
-                    rows.push(
-                      <Row
-                        key={`${s.memberId}-pay`}
-                        tint
-                        title={
-                          user?.uid === s.memberId
-                            ? 'Registrar meu pagamento'
-                            : `Registrar pagamento de ${name(s.memberId)}`
-                        }
-                        onPress={() => {
-                          setPayer(s.memberId);
-                          setAmount(moneyText(left));
-                          request.current = newRequestId();
-                        }}
-                      />,
-                    );
-                  return rows;
-                })}
+                  );
+                return rows;
+              })}
+            </Section>
+            <Section
+              header="Pagamentos registrados"
+              footer={
+                detail.payments.length ? undefined : 'Nenhum pagamento registrado no aplicativo.'
+              }
+            >
+              {detail.payments.map((p) => (
+                <Row
+                  key={p.id}
+                  title={name(p.payerId)}
+                  subtitle={`${formatDate(p.paidAt)} · registrado por ${name(p.registeredBy)}`}
+                  value={formatCurrency(p.amountCents)}
+                />
+              ))}
+            </Section>
+            {isAuthor && (
+              <Section>
+                <Row
+                  title="Excluir despesa"
+                  destructive
+                  onPress={busy ? undefined : confirmDelete}
+                />
               </Section>
-              <Section
-                header="Pagamentos registrados"
-                footer={
-                  detail.payments.length ? undefined : 'Nenhum pagamento registrado no aplicativo.'
-                }
-              >
-                {detail.payments.map((p) => (
-                  <Row
-                    key={p.id}
-                    title={name(p.payerId)}
-                    subtitle={`${formatDate(p.paidAt)} · registrado por ${name(p.registeredBy)}`}
-                    value={formatCurrency(p.amountCents)}
-                  />
-                ))}
-              </Section>
-              {isAuthor && (
-                <Section>
-                  <Row
-                    title={busy ? 'Excluindo…' : 'Excluir despesa'}
-                    destructive
-                    onPress={busy ? undefined : confirmDelete}
-                  />
-                </Section>
-              )}
-            </>
-          )}
+            )}
+          </>
+          {/* Registrar pagamento: folha com o valor, sem sair dos detalhes */}
+          <Sheet
+            visible={!!payer}
+            title="Registrar pagamento"
+            subtitle={
+              payer
+                ? `${name(payer)} → ${detail.expense.recipientId ? name(detail.expense.recipientId) : 'fora da casa'} · ${detail.expense.title}`
+                : undefined
+            }
+            error={error}
+            onClose={() => {
+              if (!busy) setPayer(null);
+            }}
+            action={busy ? 'Salvando…' : 'Confirmar'}
+            actionDisabled={busy}
+            onAction={() => void act('pay')}
+          >
+            <Field
+              label="Valor pago (R$)"
+              keyboardType="decimal-pad"
+              value={amount}
+              onChangeText={(v) => {
+                setAmount(v);
+                request.current = newRequestId();
+              }}
+            />
+            <Text style={styles.sub}>
+              Confirme somente um pagamento já feito fora do aplicativo.
+            </Text>
+          </Sheet>
         </>
       )}
       <ErrorText message={error} />
