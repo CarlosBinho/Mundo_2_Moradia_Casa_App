@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, ErrorText, Field, IconTile, Page, Row, Section, useTheme } from '@/ui/kit';
 import { AppMark } from '@/ui/AppMark';
@@ -137,13 +137,11 @@ export function Entry() {
   );
 }
 export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
-  const { styles } = useTheme();
   const { user, signOut, deleteAccount } = useAuth();
   const [mode, setMode] = useState<'choice' | 'create' | 'join'>('choice');
   const [value, setValue] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [confirmDelete, setConfirmDelete] = useState(false),
     [deleting, setDeleting] = useState(false),
     [needsPassword, setNeedsPassword] = useState(false),
     [password, setPassword] = useState('');
@@ -222,50 +220,60 @@ export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
               onPress={() => void signOut().catch((e) => setError(e.message))}
             />
           </Section>
-          {!confirmDelete ? (
+          {!needsPassword ? (
             <Button
-              title="Excluir minha conta"
+              title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
               plain
               danger
+              disabled={deleting}
               onPress={() => {
                 setError(null);
-                setConfirmDelete(true);
+                Alert.alert(
+                  'Excluir sua conta?',
+                  'Esta ação é permanente. Seu acesso ao aplicativo será removido.',
+                  [
+                    { text: 'Cancelar', style: 'cancel' },
+                    {
+                      text: 'Excluir conta',
+                      style: 'destructive',
+                      onPress: () => void handleDeleteAccount(),
+                    },
+                  ],
+                );
               }}
             />
           ) : (
-            <View style={styles.card}>
-              <Text style={styles.heading}>Excluir sua conta?</Text>
-              <Text style={styles.sub}>
-                Esta ação é permanente e não poderá ser desfeita. Seu acesso ao aplicativo será
-                removido.
-              </Text>
-              {needsPassword && (
+            // Por segurança, o sistema pode pedir a senha de novo antes de excluir.
+            <Section
+              header="Confirme para excluir a conta"
+              footer="Por segurança, digite sua senha novamente."
+            >
+              <View style={{ padding: 16, gap: 12 }}>
                 <Field
-                  label="Confirme sua senha"
+                  label="Senha"
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry
                   autoCapitalize="none"
                 />
-              )}
-              <Button
-                title={deleting ? 'Excluindo conta...' : 'Sim, excluir minha conta'}
-                danger
-                disabled={deleting}
-                onPress={() => void handleDeleteAccount()}
-              />
-              <Button
-                title="Cancelar"
-                plain
-                disabled={deleting}
-                onPress={() => {
-                  setConfirmDelete(false);
-                  setNeedsPassword(false);
-                  setPassword('');
-                  setError(null);
-                }}
-              />
-            </View>
+                <Button
+                  title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
+                  danger
+                  disabled={deleting || !password}
+                  onPress={() => void handleDeleteAccount()}
+                />
+                <Button
+                  title="Cancelar"
+                  plain
+                  disabled={deleting}
+                  onPress={() => {
+                    setNeedsPassword(false);
+                    setPassword('');
+                    setError(null);
+                  }}
+                />
+              </View>
+            </Section>
           )}
         </>
       ) : (
