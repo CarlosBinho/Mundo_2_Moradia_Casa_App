@@ -1,12 +1,24 @@
 import React, { useCallback, useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSession } from './Session';
 import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, Busy, ErrorText, Field, Page, ThemeSelector, useTheme } from '@/ui/kit';
+import {
+  Button,
+  Busy,
+  ErrorText,
+  Field,
+  IconTile,
+  Page,
+  Row,
+  Section,
+  ThemeSelector,
+  useTheme,
+} from '@/ui/kit';
+import { IconName } from '@/ui/DesignIcon';
 import { getMemberBalance } from '@/services/expenseService';
 import { leaveHouse, updateHouseName, voteDeleteHouse } from '@/services/houseService';
 import { getCurrentOccurrences } from '@/services/taskService';
@@ -17,7 +29,7 @@ import { ShoppingItem } from '@/types/shopping';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 
 export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>) {
-  const { styles, colors } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAuth();
   const { house, members, refresh } = useSession();
 
@@ -82,39 +94,101 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
   const myPendingTasks = taskOccurrences.filter((occ) => occ.assigneeId === user?.uid);
   const nextTask = myPendingTasks[0];
 
+  const firstName = user?.displayName.split(' ')[0];
+  const initials = (user?.displayName || '?')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
+
   return (
     <Page
-      title={`Oi, ${user?.displayName.split(' ')[0]}.`}
-      subtitle="Tudo da sua casa, no seu ritmo."
+      title={`Oi, ${firstName}`}
+      subtitle="Tudo o que precisa da sua atenção."
+      actions={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Minha casa, moradores e convite"
+          onPress={() => navigation.navigate('House')}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            backgroundColor: colors.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ color: colors.onPrimary, fontWeight: '600', fontSize: 16 }}>
+            {initials}
+          </Text>
+        </Pressable>
+      }
       onRefresh={async () => {
         await Promise.all([refresh(), fetchHomeData()]);
       }}
     >
-      {/* Informações da Casa */}
-      <View style={styles.card}>
-        <Text style={styles.heading}>{house.name}</Text>
-        <Text style={styles.sub}>{members.length} moradores cadastrados</Text>
-        <Button
-          title="Minha casa, moradores e convite"
-          secondary
+      {/* Casa */}
+      <Section>
+        <Row
+          icon="house"
+          title={house.name}
+          subtitle={`${members.length} ${members.length === 1 ? 'morador' : 'moradores'}`}
           onPress={() => navigation.navigate('House')}
         />
-      </View>
+      </Section>
 
-      {/* Contas da Casa */}
-      <Text style={styles.heading}>Contas e Finanças</Text>
-      <Text style={styles.sub}>Balanço financeiro atual</Text>
+      {/* Seu dia na casa */}
+      <Section header="Seu dia na casa">
+        {nextTask ? (
+          <Row
+            leading={<IconTile icon="clock" color="#b85410" />}
+            title={
+              myPendingTasks.length > 1
+                ? `Você tem ${myPendingTasks.length} tarefas pendentes`
+                : 'Você tem 1 tarefa pendente'
+            }
+            subtitle={`Próximo prazo: ${formatDate(nextTask.dueDate)}`}
+            onPress={() => navigation.navigate('Tasks')}
+          />
+        ) : (
+          <Row
+            icon="check"
+            iconColor="#1e7f3c"
+            title={taskOccurrences.length > 0 ? 'Você está em dia' : 'Nenhuma tarefa cadastrada'}
+            subtitle={
+              taskOccurrences.length > 0
+                ? `${taskOccurrences.length} tarefas ativas na casa`
+                : 'Crie a primeira tarefa da casa.'
+            }
+            onPress={() => navigation.navigate('Tasks')}
+          />
+        )}
+      </Section>
+
+      {/* Resumo financeiro e compras */}
       {balance ? (
-        <>
-          <View style={styles.card}>
-            <Text style={styles.sub}>Você ainda precisa pagar</Text>
-            <Text style={styles.amount}>{formatCurrency(balance.remaining)}</Text>
-          </View>
-          <View style={styles.card}>
-            <Text style={styles.sub}>Falta te pagarem</Text>
-            <Text style={styles.amount}>{formatCurrency(balance.totalReceivable || 0)}</Text>
-          </View>
-        </>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          <SummaryCard
+            caption="Falta te pagarem"
+            value={formatCurrency(balance.totalReceivable || 0)}
+            link="Ver pagamentos"
+            onPress={() => navigation.navigate('Accounts')}
+          />
+          <SummaryCard
+            caption="Você precisa pagar"
+            value={formatCurrency(balance.remaining)}
+            link="Ver contas"
+            onPress={() => navigation.navigate('Accounts')}
+          />
+          <SummaryCard
+            caption="Falta comprar"
+            value={pendingShoppingCount === 1 ? '1 item' : `${pendingShoppingCount} itens`}
+            link="Abrir lista"
+            onPress={() => navigation.navigate('Shopping')}
+          />
+        </View>
       ) : error ? (
         <>
           <ErrorText message={error} />
@@ -123,61 +197,108 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
       ) : (
         <Busy />
       )}
-      <Button title="Ver despesas e pagamentos" onPress={() => navigation.navigate('Accounts')} />
-      <Button title="+ Registrar despesa" secondary onPress={() => navigation.navigate('Form')} />
 
-      {/* Tarefas Domésticas */}
-      <Text style={[styles.heading, { marginTop: 12 }]}>Tarefas Domésticas</Text>
-      <Text style={styles.sub}>Escalas e rodízio da moradia</Text>
-      <View style={styles.card}>
-        {nextTask ? (
-          <>
-            <Text style={[styles.sub, { color: colors.primary, fontWeight: '700' }]}>
-              Sua próxima tarefa pendente:
-            </Text>
-            <Text style={styles.heading}>Prazo: {formatDate(nextTask.dueDate)}</Text>
-            <Text style={styles.sub}>
-              {myPendingTasks.length > 1
-                ? `Você tem ${myPendingTasks.length} tarefas pendentes atribuídas a você.`
-                : 'Você tem 1 tarefa sob sua responsabilidade.'}
-            </Text>
-          </>
-        ) : taskOccurrences.length > 0 ? (
-          <>
-            <Text style={styles.heading}>{taskOccurrences.length} tarefas ativas na casa</Text>
-            <Text style={styles.sub}>Você está em dia com as suas obrigações no momento!</Text>
-          </>
-        ) : (
-          <Text style={styles.sub}>Nenhuma tarefa cadastrada no momento.</Text>
-        )}
-        <Button
-          title="Ver escala de tarefas"
-          secondary
-          onPress={() => navigation.navigate('Tasks')}
-        />
-      </View>
-
-      {/* Compras Compartilhadas */}
-      <Text style={[styles.heading, { marginTop: 12 }]}>Lista de Compras</Text>
-      <Text style={styles.sub}>Itens compartilhados em tempo real</Text>
-      <View style={styles.card}>
-        <Text style={styles.heading}>
-          {pendingShoppingCount === 0
-            ? 'Despensa abastecida'
-            : `${pendingShoppingCount} item(s) a comprar`}
-        </Text>
-        <Text style={styles.sub}>
-          {pendingShoppingCount === 0
-            ? 'Todos os itens necessários já foram comprados.'
-            : 'Adicione novos itens ou marque o que já foi para o carrinho.'}
-        </Text>
-        <Button
-          title="Ver lista de compras"
-          secondary
-          onPress={() => navigation.navigate('Shopping')}
-        />
-      </View>
+      {/* Atalhos */}
+      <Section header="Adicionar à casa">
+        <View style={{ flexDirection: 'row' }}>
+          <QuickAction
+            icon="wallet"
+            color={colors.primary}
+            label="Despesa"
+            onPress={() => navigation.navigate('Form')}
+          />
+          <QuickAction
+            icon="check"
+            color="#1e7f3c"
+            label="Tarefa"
+            onPress={() => navigation.navigate('Tasks')}
+          />
+          <QuickAction
+            icon="cart"
+            color="#b85410"
+            label="Item de compra"
+            onPress={() => navigation.navigate('Shopping')}
+          />
+        </View>
+      </Section>
     </Page>
+  );
+}
+
+function SummaryCard({
+  caption,
+  value,
+  link,
+  onPress,
+}: {
+  caption: string;
+  value: string;
+  link: string;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexGrow: 1,
+        flexBasis: 150,
+        backgroundColor: colors.surface,
+        borderRadius: 16,
+        padding: 16,
+        gap: 2,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text style={{ fontSize: 13, color: colors.muted }}>{caption}</Text>
+      <Text
+        style={{
+          fontSize: 26,
+          fontWeight: '700',
+          color: colors.ink,
+          fontVariant: ['tabular-nums'],
+        }}
+      >
+        {value}
+      </Text>
+      <Text style={{ fontSize: 13, fontWeight: '500', color: colors.primary, marginTop: 4 }}>
+        {link} ›
+      </Text>
+    </Pressable>
+  );
+}
+
+function QuickAction({
+  icon,
+  color,
+  label,
+  onPress,
+}: {
+  icon: IconName;
+  color: string;
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        alignItems: 'center',
+        gap: 8,
+        paddingVertical: 14,
+        paddingHorizontal: 4,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <IconTile icon={icon} color={color} size={44} />
+      <Text style={{ fontSize: 13, fontWeight: '500', color: colors.ink, textAlign: 'center' }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
