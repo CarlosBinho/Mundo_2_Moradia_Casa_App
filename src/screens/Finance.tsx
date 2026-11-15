@@ -4,7 +4,19 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
-import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
+import {
+  Button,
+  Busy,
+  ErrorText,
+  Field,
+  IconButton,
+  MonthSwitcher,
+  Page,
+  Row,
+  Section,
+  Segmented,
+  useTheme,
+} from '@/ui/kit';
 import * as expenses from '@/services/expenseService';
 import { Expense } from '@/types/expense';
 import {
@@ -90,35 +102,34 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
     setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   }
   const total = items.reduce((s, e) => s + e.totalCents, 0);
+  const visible = tab === 'expenses' ? details : details.filter((d) => expenses.pending(d) > 0);
   return (
     <Page
       title="Contas"
       subtitle={`${house.name} · sua visão como ${user?.displayName}`}
+      actions={
+        <IconButton
+          icon="plus"
+          label="Registrar despesa"
+          onPress={() => navigation.navigate('Form')}
+        />
+      }
       onRefresh={async () => {
         await Promise.all([refresh(), fetchAccounts()]);
       }}
     >
       {tab === 'expenses' && (
-        <View style={[styles.card, styles.row]}>
-          <Button title="‹" secondary onPress={() => shift(-1)} />
-          <Text accessibilityLabel="Mês consultado" style={styles.sub}>
-            {formatCompetence(month)}
-          </Text>
-          <Button title="›" secondary onPress={() => shift(1)} />
-        </View>
+        <MonthSwitcher
+          label={formatCompetence(month)}
+          onPrevious={() => shift(-1)}
+          onNext={() => shift(1)}
+        />
       )}
-      <View style={styles.tabs}>
-        {(['expenses', 'pending'] as const).map((t) => (
-          <View key={t} style={{ flex: 1 }}>
-            <Button
-              title={t === 'expenses' ? 'Despesas da casa' : 'Quem falta pagar'}
-              secondary={tab !== t}
-              onPress={() => setTab(t)}
-            />
-          </View>
-        ))}
-      </View>
-      <Button title="+ Registrar despesa" onPress={() => navigation.navigate('Form')} />
+      <Segmented
+        options={['Despesas da casa', 'Quem falta pagar']}
+        selected={tab === 'expenses' ? 0 : 1}
+        onChange={(i) => setTab(i === 0 ? 'expenses' : 'pending')}
+      />
       {busy ? (
         <Busy />
       ) : error ? (
@@ -128,43 +139,36 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
         </>
       ) : (
         <>
-          <Text style={styles.sub}>
-            {tab === 'expenses' ? 'Total das despesas deste mês' : 'Pendências de todos os meses'}
-          </Text>
-          <Text style={styles.amount}>
-            {formatCurrency(
-              tab === 'expenses' ? total : details.reduce((s, d) => s + expenses.pending(d), 0),
-            )}
-          </Text>
-          {(tab === 'expenses' ? details : details.filter((d) => expenses.pending(d) > 0)).map(
-            (d) => (
-              <Pressable
-                accessibilityRole="button"
-                key={d.expense.id}
-                style={styles.card}
-                onPress={() => navigation.navigate('Detail', { expenseId: d.expense.id })}
-              >
-                <View style={styles.row}>
-                  <Text style={[styles.heading, { flex: 1 }]}>{d.expense.title}</Text>
-                  <Text style={styles.heading}>
-                    {formatCurrency(
-                      tab === 'expenses' ? d.expense.totalCents : expenses.pending(d),
-                    )}
-                  </Text>
-                  <DesignIcon name="next" />
-                </View>
-                <Text style={styles.sub}>
-                  {formatDate(d.expense.date)} ·{' '}
-                  {expenses.pending(d) > 0
-                    ? `${formatCurrency(expenses.pending(d))} ainda a pagar`
-                    : 'Nada pendente'}
-                </Text>
-              </Pressable>
-            ),
-          )}
-          {(tab === 'expenses' ? details : details.filter((d) => expenses.pending(d) > 0))
-            .length === 0 && (
+          <View style={styles.card}>
             <Text style={styles.sub}>
+              {tab === 'expenses' ? 'Total das despesas deste mês' : 'Pendências de todos os meses'}
+            </Text>
+            <Text style={styles.amount}>
+              {formatCurrency(
+                tab === 'expenses' ? total : details.reduce((s, d) => s + expenses.pending(d), 0),
+              )}
+            </Text>
+          </View>
+          {visible.length > 0 ? (
+            <Section header={tab === 'expenses' ? 'Despesas' : 'Com valores a pagar'}>
+              {visible.map((d) => (
+                <Row
+                  key={d.expense.id}
+                  title={d.expense.title}
+                  subtitle={`${formatDate(d.expense.date)} · ${
+                    expenses.pending(d) > 0
+                      ? `${formatCurrency(expenses.pending(d))} ainda a pagar`
+                      : 'Nada pendente'
+                  }`}
+                  value={formatCurrency(
+                    tab === 'expenses' ? d.expense.totalCents : expenses.pending(d),
+                  )}
+                  onPress={() => navigation.navigate('Detail', { expenseId: d.expense.id })}
+                />
+              ))}
+            </Section>
+          ) : (
+            <Text style={[styles.sub, { textAlign: 'center' }]}>
               {tab === 'expenses' ? 'Nenhuma despesa neste mês.' : 'Nenhum pagamento pendente.'}
             </Text>
           )}
