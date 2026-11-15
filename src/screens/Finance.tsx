@@ -32,6 +32,7 @@ import { calculateEqualSplit, validateSplits } from '@/utils/splitCalculator';
 import { newRequestId } from '@/services/api';
 import { DesignIcon } from '@/ui/DesignIcon';
 import { EmptyState } from '@/ui/EmptyState';
+import { AccountButton } from '@/ui/AccountButton';
 import { PaidChart } from '@/ui/PaidChart';
 export type MainRoutes = {
   Home: undefined;
@@ -113,11 +114,14 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
       title="Contas"
       subtitle={`${house.name} · sua visão como ${user?.displayName}`}
       actions={
-        <IconButton
-          icon="plus"
-          label="Registrar despesa"
-          onPress={() => navigation.navigate('Form')}
-        />
+        <>
+          <IconButton
+            icon="plus"
+            label="Registrar despesa"
+            onPress={() => navigation.navigate('Form')}
+          />
+          <AccountButton />
+        </>
       }
       onRefresh={async () => {
         await Promise.all([refresh(), fetchAccounts()]);

@@ -18,6 +18,7 @@ import {
   Sheet,
 } from '@/ui/kit';
 import { EmptyState } from '@/ui/EmptyState';
+import { AccountButton } from '@/ui/AccountButton';
 import * as shoppingService from '@/services/shoppingService';
 import { ShoppingItem, ShoppingItemStatus } from '@/types/shopping';
 import {
@@ -245,15 +246,18 @@ export function ShoppingScreen({
       title="Compras"
       subtitle="Confira a lista antes de ir ao mercado."
       actions={
-        <IconButton
-          icon="plus"
-          label="Adicionar item à lista"
-          onPress={() => {
-            resetForm();
-            addRequestId.current = newRequestId();
-            setShowAddForm(true);
-          }}
-        />
+        <>
+          <IconButton
+            icon="plus"
+            label="Adicionar item à lista"
+            onPress={() => {
+              resetForm();
+              addRequestId.current = newRequestId();
+              setShowAddForm(true);
+            }}
+          />
+          <AccountButton />
+        </>
       }
       onRefresh={async () => {
         setError(null);

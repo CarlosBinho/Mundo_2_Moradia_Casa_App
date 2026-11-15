@@ -21,6 +21,7 @@ import {
   useTheme,
 } from '@/ui/kit';
 import { EmptyState } from '@/ui/EmptyState';
+import { AccountButton } from '@/ui/AccountButton';
 import { Avatar } from '@/ui/Avatar';
 import * as taskService from '@/services/taskService';
 import * as notificationService from '@/services/notificationService';
@@ -357,14 +358,17 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
       title="Tarefas"
       subtitle="Quem faz o quê, sem precisar perguntar."
       actions={
-        <IconButton
-          icon="plus"
-          label="Nova tarefa"
-          onPress={() => {
-            resetForm();
-            setCreating(true);
-          }}
-        />
+        <>
+          <IconButton
+            icon="plus"
+            label="Nova tarefa"
+            onPress={() => {
+              resetForm();
+              setCreating(true);
+            }}
+          />
+          <AccountButton />
+        </>
       }
       onRefresh={async () => {
         setError(null);
