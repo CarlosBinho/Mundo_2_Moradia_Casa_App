@@ -23,6 +23,7 @@ import {
 import { EmptyState } from '@/ui/EmptyState';
 import { AccountButton } from '@/ui/AccountButton';
 import { Avatar } from '@/ui/Avatar';
+import { useActionSheet } from '@/ui/ActionSheet';
 import * as taskService from '@/services/taskService';
 import * as notificationService from '@/services/notificationService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
@@ -337,6 +338,8 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
       setActionBusy(false);
     }
   }
+
+  const [showActions, actionSheet] = useActionSheet();
 
   const displayedOccurrences =
     tab === 'history'
@@ -671,7 +674,6 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
         <Busy />
       ) : tab === 'all' ? (
         <>
-          <Text style={styles.heading}>Tarefas configuradas na casa</Text>
           {tasks.length === 0 ? (
             <EmptyState
               illustration="tarefas"
@@ -679,61 +681,49 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
               message="Combine a rotina uma vez: o aplicativo avisa quem é a vez de cada um."
             />
           ) : (
-            tasks.map((task) => {
-              return (
-                <View key={task.id} style={styles.card}>
-                  <View style={styles.row}>
-                    <Text style={[styles.heading, { flex: 1 }]}>{task.title}</Text>
-                    <Badge
-                      text={taskService.formatTaskFrequency(
-                        task.frequency,
-                        task.customIntervalDays,
-                      )}
-                    />
-                  </View>
-                  {!!task.description && <Text style={styles.sub}>{task.description}</Text>}
-                  <Text style={styles.sub}>
-                    Rodízio: {task.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')}
-                  </Text>
-                  <Text style={styles.sub}>Próximo na fila: {getNextPerson(task)}</Text>
-
-                  <View style={[styles.row, { marginTop: 4 }]}>
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        title="Editar"
-                        icon="pencil"
-                        secondary
-                        disabled={actionBusy}
-                        onPress={() => startEditTask(task)}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Button
-                        title="Desativar"
-                        plain
-                        danger
-                        disabled={actionBusy}
-                        onPress={() => {
-                          setError(null);
-                          Alert.alert(
-                            `Desativar “${task.title}”?`,
-                            'Ela sai das tarefas ativas e não gera novas escalas. O histórico continua salvo.',
-                            [
-                              { text: 'Cancelar', style: 'cancel' },
-                              {
-                                text: 'Desativar',
-                                style: 'destructive',
-                                onPress: () => void handleDeactivateTask(task.id),
-                              },
-                            ],
-                          );
-                        }}
-                      />
-                    </View>
-                  </View>
-                </View>
-              );
-            })
+            <Section header="Tarefas da casa" footer="Toque numa tarefa para editar ou desativar.">
+              {tasks.map((task) => (
+                <Row
+                  key={task.id}
+                  icon="repeat"
+                  title={task.title}
+                  subtitle={`${taskService.formatTaskFrequency(
+                    task.frequency,
+                    task.customIntervalDays,
+                  )} · ${task.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')} · próximo: ${getNextPerson(task)}`}
+                  menu
+                  accessibilityLabel={`${task.title}. Abrir ações`}
+                  onPress={() =>
+                    showActions({
+                      title: task.title,
+                      message: task.description || undefined,
+                      options: [
+                        { label: 'Editar tarefa', onPress: () => startEditTask(task) },
+                        {
+                          label: 'Desativar tarefa',
+                          destructive: true,
+                          onPress: () => {
+                            setError(null);
+                            Alert.alert(
+                              `Desativar “${task.title}”?`,
+                              'Ela sai das tarefas ativas e não gera novas escalas. O histórico continua salvo.',
+                              [
+                                { text: 'Cancelar', style: 'cancel' },
+                                {
+                                  text: 'Desativar',
+                                  style: 'destructive',
+                                  onPress: () => void handleDeactivateTask(task.id),
+                                },
+                              ],
+                            );
+                          },
+                        },
+                      ],
+                    })
+                  }
+                />
+              ))}
+            </Section>
           )}
         </>
       ) : (
@@ -764,13 +754,6 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
             </>
           )}
 
-          <Text style={styles.heading}>
-            {tab === 'mine'
-              ? 'Suas tarefas pendentes'
-              : tab === 'history'
-                ? `Ocorrências de ${formatCompetence(month)}`
-                : 'Escala atual da casa'}
-          </Text>
           {displayedOccurrences.length === 0 ? (
             <EmptyState
               illustration="tarefas"
@@ -784,66 +767,52 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
               }
             />
           ) : (
-            displayedOccurrences.map((occ) => {
-              const taskObj = getTaskById(occ.taskId);
-              const isMine = occ.assigneeId === user?.uid;
-              const isOverdue = occ.status === 'overdue';
-              const isCompleted = occ.status === 'completed';
-              const isHighlighted = selectedOccurrenceId === occ.id;
-
-              return (
-                <Pressable
-                  key={occ.id}
-                  onPress={() => setSelectedOccurrenceId(isHighlighted ? null : occ.id)}
-                  style={[
-                    styles.card,
-                    isOverdue && { backgroundColor: colors.dangerSoft },
-                    isHighlighted && { borderColor: colors.primary, borderWidth: 2 },
-                  ]}
-                >
-                  <View style={styles.row}>
-                    <Text style={[styles.heading, { flex: 1 }]}>{getTaskTitle(occ.taskId)}</Text>
-                    <Badge text={getStatusLabel(occ.status)} tone={getStatusTone(occ.status)} />
-                  </View>
-
-                  <Text style={styles.sub}>Prazo limite: {formatDate(occ.dueDate)}</Text>
-                  <Text style={styles.sub}>
-                    Responsável:{' '}
-                    <Text style={{ fontWeight: '600', color: colors.ink }}>
-                      {getMemberName(occ.assigneeId)}
-                    </Text>
-                  </Text>
-                  {isCompleted && occ.completedAt && (
-                    <Text style={[styles.sub, { color: colors.success }]}>
-                      Concluída em {formatDateTime(occ.completedAt)} por{' '}
-                      {getMemberName(occ.completedBy || occ.assigneeId)}
-                    </Text>
-                  )}
-                  {!isCompleted && taskObj && taskObj.active && (
-                    <Text style={styles.sub}>Próximo após conclusão: {getNextPerson(taskObj)}</Text>
-                  )}
-                  <Text style={[styles.sub, { fontSize: 12, color: colors.primary }]}>
-                    {isHighlighted ? 'Ocultar detalhes' : 'Ver detalhes'}
-                  </Text>
-
-                  {!isCompleted && isMine ? (
-                    <Button
-                      title={actionBusy ? 'Atualizando...' : 'Marcar como concluída'}
-                      icon={actionBusy ? undefined : 'checkmark'}
-                      disabled={actionBusy}
-                      onPress={() => void handleComplete(occ.id)}
-                    />
-                  ) : !isCompleted ? (
-                    <Text style={[styles.sub, { fontStyle: 'italic', marginTop: 4 }]}>
-                      Aguardando conclusão de {getMemberName(occ.assigneeId)}.
-                    </Text>
-                  ) : null}
-                </Pressable>
-              );
-            })
+            <Section
+              header={
+                tab === 'mine'
+                  ? 'Suas tarefas pendentes'
+                  : tab === 'history'
+                    ? `Tarefas de ${formatCompetence(month)}`
+                    : 'Escala atual da casa'
+              }
+            >
+              {displayedOccurrences.map((occ) => {
+                const isMine = occ.assigneeId === user?.uid;
+                const isCompleted = occ.status === 'completed';
+                return (
+                  <Row
+                    key={occ.id}
+                    leading={
+                      <Avatar id={occ.assigneeId} name={getMemberName(occ.assigneeId)} size={36} />
+                    }
+                    title={getTaskTitle(occ.taskId)}
+                    subtitle={`${isMine ? 'Você' : getMemberName(occ.assigneeId)} · ${
+                      isCompleted && occ.completedAt
+                        ? `concluída ${formatDateTime(occ.completedAt)}`
+                        : `até ${formatDate(occ.dueDate)}`
+                    }`}
+                    trailing={
+                      <Badge
+                        text={
+                          isMine && occ.status === 'pending'
+                            ? 'Sua vez'
+                            : getStatusLabel(occ.status)
+                        }
+                        tone={
+                          isMine && occ.status === 'pending' ? 'warning' : getStatusTone(occ.status)
+                        }
+                      />
+                    }
+                    accessibilityLabel={`${getTaskTitle(occ.taskId)}, ${getStatusLabel(occ.status)}. Ver detalhes`}
+                    onPress={() => setSelectedOccurrenceId(occ.id)}
+                  />
+                );
+              })}
+            </Section>
           )}
         </>
       )}
+      {actionSheet}
     </Page>
   );
 }
