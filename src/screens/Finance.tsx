@@ -94,7 +94,6 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
     <Page
       title="Contas"
       subtitle={`${house.name} · sua visão como ${user?.displayName}`}
-      back={() => navigation.navigate('Home')}
       onRefresh={async () => {
         await Promise.all([refresh(), fetchAccounts()]);
       }}

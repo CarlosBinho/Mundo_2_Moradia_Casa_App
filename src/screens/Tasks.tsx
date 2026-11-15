@@ -18,7 +18,7 @@ import {
 
 type Tab = 'pending' | 'mine' | 'history' | 'all';
 
-export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
+export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members, refresh } = useSession();
@@ -335,7 +335,6 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     <Page
       title="Tarefas da casa"
       subtitle="Escalas rotativas para manter a casa no ritmo."
-      back={() => navigation.goBack()}
       onRefresh={async () => {
         setError(null);
         try {

@@ -220,7 +220,6 @@ export function ShoppingScreen({ navigation }: NativeStackScreenProps<MainRoutes
     <Page
       title="Lista de compras"
       subtitle="Colaboração em tempo real para os suprimentos da moradia."
-      back={() => navigation.goBack()}
       onRefresh={async () => {
         setError(null);
         try {

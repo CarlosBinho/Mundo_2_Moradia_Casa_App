@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { NavigationProp, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { Entry, HouseEntry } from '@/screens/Entry';
@@ -13,8 +14,28 @@ import { Session } from '@/screens/Session';
 import { House, HouseMember } from '@/types/house';
 import * as service from '@/services/houseService';
 import * as notificationService from '@/services/notificationService';
-import { Busy, Button, ErrorText, Page } from '@/ui/kit';
-const Stack = createNativeStackNavigator<MainRoutes>();
+import { Busy, Button, ErrorText, Page, TabInsetContext } from '@/ui/kit';
+import { FloatingTabBar } from '@/ui/TabBar';
+const Stack = createNativeStackNavigator<MainRoutes & { Tabs: undefined }>();
+const Tab = createBottomTabNavigator<MainRoutes>();
+
+/** Abas principais: Início, Contas, Tarefas e Compras. */
+function MainTabs() {
+  return (
+    <Tab.Navigator
+      tabBar={(props) => <FloatingTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
+      screenLayout={({ children }) => (
+        <TabInsetContext.Provider value>{children}</TabInsetContext.Provider>
+      )}
+    >
+      <Tab.Screen name="Home" component={Home} options={{ title: 'Início' }} />
+      <Tab.Screen name="Accounts" component={Accounts} options={{ title: 'Contas' }} />
+      <Tab.Screen name="Tasks" component={TasksScreen} options={{ title: 'Tarefas' }} />
+      <Tab.Screen name="Shopping" component={ShoppingScreen} options={{ title: 'Compras' }} />
+    </Tab.Navigator>
+  );
+}
 
 if (Platform.OS !== 'web') {
   try {
@@ -129,13 +150,10 @@ function SignedIn() {
     <Session.Provider value={{ house, members, refresh }}>
       <NotificationNavigationBridge houseId={house.id} userId={user!.uid} />
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Home" component={Home} />
-        <Stack.Screen name="Accounts" component={Accounts} />
+        <Stack.Screen name="Tabs" component={MainTabs} />
         <Stack.Screen name="Detail" component={Detail} />
         <Stack.Screen name="Form" component={ExpenseForm} />
         <Stack.Screen name="House" component={HouseScreen} />
-        <Stack.Screen name="Tasks" component={TasksScreen} />
-        <Stack.Screen name="Shopping" component={ShoppingScreen} />
       </Stack.Navigator>
     </Session.Provider>
   );
