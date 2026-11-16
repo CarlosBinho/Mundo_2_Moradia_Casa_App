@@ -3,6 +3,7 @@ import { Pressable } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
+import { useNudgeSender } from './Nudges';
 import { MainRoutes } from './Finance';
 import {
   Button,
@@ -118,6 +119,27 @@ export function ShoppingScreen({
   }, [route.params?.create]);
 
   const [showActions, actionSheet] = useActionSheet();
+  const nudge = useNudgeSender();
+  // Quem pode ser lembrado de comprar: os outros moradores com conta ativa.
+  const others = members.filter(
+    (m) =>
+      m.userId !== user?.uid && m.activeAccount !== false && m.displayName !== 'Conta excluída',
+  );
+  function askWhoToNudge(item: ShoppingItem) {
+    const target = { kind: 'shopping' as const, refId: item.id, title: item.name };
+    // Espera o menu anterior fechar antes de abrir a próxima pergunta (necessário no iOS).
+    setTimeout(() => {
+      if (others.length === 1) nudge.ask(target, others[0]);
+      else
+        showActions({
+          title: `Lembrar quem de comprar ${item.name}?`,
+          options: others.map((m) => ({
+            label: m.displayName,
+            onPress: () => setTimeout(() => nudge.ask(target, m), 400),
+          })),
+        });
+    }, 400);
+  }
 
   function resetForm() {
     setName('');
@@ -452,6 +474,7 @@ export function ShoppingScreen({
               `${item.quantity} un.`,
               item.notes,
               `Adicionado por ${getMemberName(item.addedBy)}`,
+              others.some((m) => nudge.wasSent(item.id, m.userId)) ? 'lembrete enviado' : null,
             ]
               .filter(Boolean)
               .join(' · ');
@@ -517,6 +540,14 @@ export function ShoppingScreen({
                               onPress: () => void handleStatusChange(item, 'in_cart'),
                             },
                           ]),
+                      ...(others.length > 0
+                        ? [
+                            {
+                              label: 'Lembrar alguém de comprar',
+                              onPress: () => askWhoToNudge(item),
+                            },
+                          ]
+                        : []),
                       { label: 'Editar item', onPress: () => startEditItem(item) },
                       {
                         label: 'Excluir item',
