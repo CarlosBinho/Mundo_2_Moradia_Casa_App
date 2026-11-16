@@ -212,6 +212,8 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
     setError(null);
     try {
       await taskService.completeOccurrence(occurrenceId, user!.uid);
+      // Concluiu: fecha os detalhes e a lista já volta atualizada.
+      setSelectedOccurrenceId(null);
       setRevision((v) => v + 1);
     } catch (e) {
       setError((e as Error).message);
@@ -439,6 +441,11 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
         <Section>
           <Row tint title="Voltar para as tarefas pendentes" onPress={() => setTab('pending')} />
         </Section>
+      )}
+      {!notificationsEnabled && (
+        <Text style={styles.sub}>
+          Os lembretes de tarefas estão desativados. Para ativar, toque em “…” no topo.
+        </Text>
       )}
       {permissionDenied && notificationsEnabled && (
         <Text style={styles.sub}>

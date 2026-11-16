@@ -131,6 +131,7 @@ test('tocar numa tarefa abre os detalhes em folha e permite concluir', async () 
   fireEvent.press(ui.getByText('Marcar como concluída'));
   await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1));
   expect(mockComplete.mock.calls[0][0]).toBe('o1');
+  await waitFor(() => expect(ui.queryByText('Marcar como concluída')).toBeNull());
 });
 
 test('o menu "…" oferece histórico, gerenciar e lembretes', async () => {
