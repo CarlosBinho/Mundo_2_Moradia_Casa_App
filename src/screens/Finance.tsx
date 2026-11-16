@@ -4,7 +4,9 @@ import { useFocusEffect, usePreventRemove } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
+import { useNudgeSender } from './Nudges';
 import {
+  Badge,
   BarButton,
   Button,
   Busy,
@@ -204,7 +206,8 @@ export function Accounts({ navigation }: Props<'Accounts'>) {
   );
 }
 export function Detail({ route, navigation }: Props<'Detail'>) {
-  const { styles } = useTheme();
+  const { styles, colors } = useTheme();
+  const nudge = useNudgeSender();
   const { user } = useAuth();
   const { members, refresh } = useSession();
   const [detail, setDetail] = useState<expenses.ExpenseDetail | null>(null),
@@ -340,9 +343,39 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
                 const canRegister =
                   left > 0 &&
                   (user?.uid === s.memberId || user?.uid === detail.expense.recipientId);
+                // Quem ainda deve pode ser lembrado por qualquer outro morador.
+                const debtor = members.find((m) => m.userId === s.memberId);
+                const canNudge = left > 0 && !!debtor && s.memberId !== user?.uid;
+                const nudged = canNudge && nudge.wasSent(detail.expense.id, s.memberId);
                 const rows = [
                   <Row
                     key={s.memberId}
+                    chevron={false}
+                    trailing={
+                      nudged ? (
+                        <Badge text="Lembrado" tone="neutral" />
+                      ) : canNudge ? (
+                        <DesignIcon name="bell" size={20} color={colors.primary} />
+                      ) : undefined
+                    }
+                    accessibilityLabel={
+                      canNudge
+                        ? `${name(s.memberId)}, falta pagar ${formatCurrency(left)}. Enviar lembrete`
+                        : undefined
+                    }
+                    onPress={
+                      canNudge && !nudged
+                        ? () =>
+                            nudge.ask(
+                              {
+                                kind: 'expense',
+                                refId: detail.expense.id,
+                                title: detail.expense.title,
+                              },
+                              debtor!,
+                            )
+                        : undefined
+                    }
                     title={name(s.memberId)}
                     subtitle={
                       left

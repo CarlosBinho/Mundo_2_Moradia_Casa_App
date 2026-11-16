@@ -11,6 +11,7 @@ import { Home, HouseScreen } from '@/screens/Home';
 import { TasksScreen } from '@/screens/Tasks';
 import { ShoppingScreen } from '@/screens/Shopping';
 import { Session } from '@/screens/Session';
+import { NudgesProvider } from '@/screens/Nudges';
 import { House, HouseMember } from '@/types/house';
 import * as service from '@/services/houseService';
 import * as notificationService from '@/services/notificationService';
@@ -148,23 +149,25 @@ function SignedIn() {
   if (!house) return <HouseEntry onReady={refresh} />;
   return (
     <Session.Provider value={{ house, members, refresh }}>
-      <NotificationNavigationBridge houseId={house.id} userId={user!.uid} />
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Tabs" component={MainTabs} />
-        <Stack.Screen name="Detail" component={Detail} />
-        {/* Criar e editar despesa abrem como folha (sheet), como no iOS. */}
-        {/* No Android abre como diálogo em tela cheia subindo de baixo, igual às outras folhas. */}
-        <Stack.Screen
-          name="Form"
-          component={ExpenseForm}
-          options={
-            Platform.OS === 'ios'
-              ? { presentation: 'modal' }
-              : { presentation: 'fullScreenModal', animation: 'slide_from_bottom' }
-          }
-        />
-        <Stack.Screen name="House" component={HouseScreen} />
-      </Stack.Navigator>
+      <NudgesProvider>
+        <NotificationNavigationBridge houseId={house.id} userId={user!.uid} />
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Tabs" component={MainTabs} />
+          <Stack.Screen name="Detail" component={Detail} />
+          {/* Criar e editar despesa abrem como folha (sheet), como no iOS. */}
+          {/* No Android abre como diálogo em tela cheia subindo de baixo, igual às outras folhas. */}
+          <Stack.Screen
+            name="Form"
+            component={ExpenseForm}
+            options={
+              Platform.OS === 'ios'
+                ? { presentation: 'modal' }
+                : { presentation: 'fullScreenModal', animation: 'slide_from_bottom' }
+            }
+          />
+          <Stack.Screen name="House" component={HouseScreen} />
+        </Stack.Navigator>
+      </NudgesProvider>
     </Session.Provider>
   );
 }
