@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { doc, getDoc, setDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { DevicePlatform, DeviceToken, TaskReminderPayload } from '@/types/device';
@@ -206,7 +207,13 @@ export async function requestAndRegisterPushNotifications(userId: string): Promi
 
     let rawToken: string | null = null;
     try {
-      const expoToken = await Notifications.getExpoPushTokenAsync();
+      // O token do Expo precisa do id do projeto no EAS (gerado por `eas init`).
+      const projectId =
+        (Constants.expoConfig?.extra?.eas as { projectId?: string } | undefined)?.projectId ??
+        Constants.easConfig?.projectId;
+      const expoToken = await Notifications.getExpoPushTokenAsync(
+        projectId ? { projectId } : undefined,
+      );
       if (expoToken?.data && isValidDeviceToken(expoToken.data)) {
         rawToken = expoToken.data;
       }
