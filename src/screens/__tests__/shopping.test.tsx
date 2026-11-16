@@ -5,6 +5,10 @@ import { Session } from '../Session';
 
 jest.setTimeout(60000);
 jest.mock('@/ui/DesignIcon', () => ({ DesignIcon: () => null }));
+const mockAsk = jest.fn();
+jest.mock('../Nudges', () => ({
+  useNudgeSender: () => ({ ask: mockAsk, wasSent: () => false }),
+}));
 jest.mock('@/ui/Avatar', () => ({ Avatar: () => null, avatarColors: () => ['#fff', '#000'] }));
 jest.mock('@/ui/AccountButton', () => ({ AccountButton: () => null }));
 // O usuário é o mesmo objeto a cada render, como no app.

@@ -5,6 +5,14 @@ import { Session } from '../Session';
 
 jest.setTimeout(60000);
 jest.mock('@/ui/DesignIcon', () => ({ DesignIcon: () => null }));
+let mockNudges: unknown[] = [];
+jest.mock('../Nudges', () => ({ useNudges: () => mockNudges }));
+const mockSeen = jest.fn(async () => undefined);
+jest.mock('@/services/nudgeService', () => ({
+  ...jest.requireActual('@/services/nudgeService'),
+  markNudgeSeen: (...a: unknown[]) => mockSeen(...(a as [])),
+}));
+jest.mock('@/config/firebase', () => ({ db: {} }));
 jest.mock('@/ui/Avatar', () => ({ Avatar: () => null, avatarColors: () => ['#fff', '#000'] }));
 const mockAuth = { user: { uid: 'ana', displayName: 'Ana Paula' } };
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
@@ -53,6 +61,7 @@ beforeEach(() => {
   mockBalance = { remaining: 0, totalReceivable: 0 };
   mockOccurrences = [];
   mockShopping = [];
+  mockNudges = [];
 });
 
 test('sem pendências mostra só "Tudo em dia"', async () => {
@@ -88,4 +97,23 @@ test('atalhos de adicionar abrem a criação de cada coisa', async () => {
   expect(navigate).toHaveBeenLastCalledWith('Tasks', { create: expect.any(Number) });
   fireEvent.press(ui.getByText('Item de compra'));
   expect(navigate).toHaveBeenLastCalledWith('Shopping', { create: expect.any(Number) });
+});
+
+test('lembrete recebido aparece, sem nome quando é anônimo, e abre o assunto', async () => {
+  mockNudges = [
+    {
+      id: 'n1',
+      houseId: 'h',
+      toUserId: 'ana',
+      fromUserId: null,
+      kind: 'expense',
+      refId: 'e9',
+      title: 'Internet',
+    },
+  ];
+  const ui = open();
+  await waitFor(() => expect(ui.getByText('Alguém da casa lembrou você')).toBeTruthy());
+  fireEvent.press(ui.getByText('Conta a pagar: Internet'));
+  expect(mockSeen).toHaveBeenCalledWith('n1');
+  expect(navigate).toHaveBeenLastCalledWith('Detail', { expenseId: 'e9' });
 });

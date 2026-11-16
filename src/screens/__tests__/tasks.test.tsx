@@ -5,6 +5,10 @@ import { Session } from '../Session';
 
 jest.setTimeout(60000);
 jest.mock('@/ui/DesignIcon', () => ({ DesignIcon: () => null }));
+const mockAsk = jest.fn();
+jest.mock('../Nudges', () => ({
+  useNudgeSender: () => ({ ask: mockAsk, wasSent: () => false }),
+}));
 jest.mock('@/ui/Avatar', () => ({ Avatar: () => null, avatarColors: () => ['#fff', '#000'] }));
 jest.mock('@/ui/AccountButton', () => ({ AccountButton: () => null }));
 const mockShowActions = jest.fn();
@@ -135,4 +139,18 @@ test('o menu "…" oferece histórico, gerenciar e lembretes', async () => {
   fireEvent.press(ui.getByLabelText('Mais opções de tarefas'));
   const labels = mockShowActions.mock.calls[0][0].options.map((o: { label: string }) => o.label);
   expect(labels).toEqual(['Histórico do mês', 'Gerenciar tarefas da casa', 'Ativar lembretes']);
+});
+
+test('tarefa pendente de outra pessoa oferece "Lembrar" nos detalhes; a minha não', async () => {
+  mockTasks = [task];
+  mockOccurrences = [{ ...occurrence, id: 'o2', assigneeId: 'bruno' }];
+  const ui = open();
+  await waitFor(() => expect(ui.getByText('Limpar a cozinha')).toBeTruthy());
+  fireEvent.press(ui.getByText('Limpar a cozinha'));
+  expect(ui.queryByText('Marcar como concluída')).toBeNull();
+  fireEvent.press(ui.getByText('Lembrar Bruno'));
+  expect(mockAsk).toHaveBeenCalledWith(
+    { kind: 'task', refId: 'o2', title: 'Limpar a cozinha' },
+    expect.objectContaining({ userId: 'bruno' }),
+  );
 });
