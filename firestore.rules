@@ -205,6 +205,10 @@ service cloud.firestore {
   }
   match /device_tokens/{id} {
     allow read, write: if signed() && id.matches('^' + request.auth.uid + '_.*');
+    // Moradores da mesma casa podem ler o endereço de notificação um do outro,
+    // para enviar lembretes na hora. Só leitura de um documento; nunca escrita nem listagem.
+    allow get: if signed() && (resource == null
+     || member(get(/databases/$(database)/documents/user_houses/$(resource.data.userId)).data.houseId));
   }
   match /{document=**} { allow read, write: if false; }
  }

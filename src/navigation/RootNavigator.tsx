@@ -15,6 +15,7 @@ import { NudgesProvider } from '@/screens/Nudges';
 import { House, HouseMember } from '@/types/house';
 import * as service from '@/services/houseService';
 import * as notificationService from '@/services/notificationService';
+import * as nudgeService from '@/services/nudgeService';
 import { Busy, Button, ErrorText, Page, TabInsetContext } from '@/ui/kit';
 import { FloatingTabBar } from '@/ui/TabBar';
 const Stack = createNativeStackNavigator<MainRoutes & { Tabs: undefined }>();
@@ -67,6 +68,17 @@ function NotificationNavigationBridge({ houseId, userId }: { houseId: string; us
 
     const handleResponse = (response: unknown) => {
       if (!active) return;
+      // Lembrete de um morador: abre a conta, a tarefa ou a lista de compras.
+      const nudge = nudgeService.extractNudgeFromNotification(response);
+      if (nudge) {
+        if (nudge.houseId && nudge.houseId !== houseId) return;
+        void nudgeService.markNudgeSeen(nudge.nudgeId).catch(() => {});
+        if (nudge.kind === 'expense') navigation.navigate('Detail', { expenseId: nudge.refId });
+        else if (nudge.kind === 'task')
+          navigation.navigate('Tasks', { highlightOccurrenceId: nudge.refId });
+        else navigation.navigate('Shopping');
+        return;
+      }
       const target = notificationService.extractOccurrenceTargetFromNotification(response);
       if (!target) return;
       if (target.houseId && target.houseId !== houseId) return;

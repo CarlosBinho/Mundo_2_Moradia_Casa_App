@@ -112,8 +112,8 @@ test('lembrete recebido aparece, sem nome quando é anônimo, e abre o assunto',
     },
   ];
   const ui = open();
-  await waitFor(() => expect(ui.getByText('Alguém da casa lembrou você')).toBeTruthy());
-  fireEvent.press(ui.getByText('Conta a pagar: Internet'));
+  await waitFor(() => expect(ui.getByText('Alguém da casa te lembrou')).toBeTruthy());
+  fireEvent.press(ui.getByText('Sobre: Internet (conta a pagar)'));
   expect(mockSeen).toHaveBeenCalledWith('n1');
   expect(navigate).toHaveBeenLastCalledWith('Detail', { expenseId: 'e9' });
 });

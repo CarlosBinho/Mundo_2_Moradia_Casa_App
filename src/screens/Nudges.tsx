@@ -35,10 +35,23 @@ export function NudgesProvider({ children }: { children: React.ReactNode }) {
         for (const n of added) {
           const sender = members.find((m) => m.userId === n.fromUserId)?.displayName;
           const text = nudgeService.describeNudge(n, sender?.split(' ')[0]);
-          Notifications.scheduleNotificationAsync({
-            content: { title: text.title, body: text.body, data: { nudgeId: n.id } },
-            trigger: null,
-          }).catch(() => {});
+          // Normalmente a notificação do servidor já chegou. Se não chegar em alguns
+          // segundos (ex.: Expo Go, sem permissão), mostra uma local para não perder o aviso.
+          setTimeout(() => {
+            Notifications.getPresentedNotificationsAsync()
+              .then((shown) => {
+                if (shown.some((x) => x.request.content.data?.nudgeId === n.id)) return;
+                return Notifications.scheduleNotificationAsync({
+                  content: {
+                    title: text.title,
+                    body: text.body,
+                    data: { nudgeId: n.id, kind: n.kind, refId: n.refId, houseId: n.houseId },
+                  },
+                  trigger: null,
+                });
+              })
+              .catch(() => {});
+          }, 4000);
         }
       },
       // Sem regras publicadas ou sem rede: o app segue funcionando, só sem lembretes.
@@ -70,6 +83,7 @@ export function useNudgeSender() {
         await nudgeService.sendNudge({
           houseId: house.id,
           fromUserId: user!.uid,
+          senderName: user?.displayName?.split(' ')[0],
           toUserId: to.userId,
           anonymous,
           ...target,
