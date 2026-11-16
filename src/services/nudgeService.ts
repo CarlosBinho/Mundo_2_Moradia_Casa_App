@@ -36,9 +36,9 @@ export function buildNudgeId(toUserId: string, kind: NudgeKind, refId: string, d
 }
 
 const kindLabel: Record<NudgeKind, string> = {
-  expense: 'Conta a pagar',
-  task: 'Tarefa',
-  shopping: 'Compra',
+  expense: 'conta a pagar',
+  task: 'tarefa',
+  shopping: 'compra',
 };
 
 /** Texto que a pessoa lembrada vê. `senderName` é ignorado em lembretes anônimos. */
@@ -48,8 +48,72 @@ export function describeNudge(
 ): { title: string; body: string } {
   const who = nudge.fromUserId ? senderName || 'Alguém da casa' : 'Alguém da casa';
   return {
-    title: `${who} lembrou você`,
-    body: `${kindLabel[nudge.kind]}: ${nudge.title}`,
+    title: `${who} te lembrou`,
+    body: `Sobre: ${nudge.title} (${kindLabel[nudge.kind]})`,
+  };
+}
+
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const isExpoToken = (t: unknown): t is string =>
+  typeof t === 'string' && /^Expo(nent)?PushToken\[.+\]$/.test(t);
+
+/**
+ * Notificação imediata no celular da pessoa, mesmo com o app fechado, pelo serviço de
+ * envio do Expo (não precisa de servidor próprio). Melhor esforço: se a pessoa não tiver
+ * notificações ativas, o lembrete continua salvo e aparece quando ela abrir o app.
+ * Devolve quantos aparelhos receberam o envio.
+ */
+export async function pushNudge(
+  toUserId: string,
+  text: { title: string; body: string },
+  data: Record<string, string>,
+): Promise<number> {
+  const tokens: string[] = [];
+  for (const platform of ['ios', 'android']) {
+    try {
+      const snap = await getDoc(doc(db, 'device_tokens', `${toUserId}_${platform}`));
+      const d = snap.exists() ? snap.data() : null;
+      if (d && d.notificationsEnabled !== false && isExpoToken(d.token)) tokens.push(d.token);
+    } catch {
+      // Sem permissão ou sem rede: segue sem esse aparelho.
+    }
+  }
+  if (tokens.length === 0) return 0;
+  try {
+    const res = await fetch(EXPO_PUSH_URL, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        tokens.map((to) => ({
+          to,
+          title: text.title,
+          body: text.body,
+          sound: 'default',
+          priority: 'high',
+          data,
+        })),
+      ),
+    });
+    return res.ok ? tokens.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Lê o toque numa notificação de lembrete (para abrir a conta, tarefa ou compra). */
+export function extractNudgeFromNotification(
+  response: unknown,
+): { nudgeId: string; kind: NudgeKind; refId: string; houseId: string } | null {
+  const data = (
+    response as { notification?: { request?: { content?: { data?: Record<string, unknown> } } } }
+  )?.notification?.request?.content?.data;
+  if (!data || typeof data.nudgeId !== 'string' || typeof data.refId !== 'string') return null;
+  if (data.kind !== 'expense' && data.kind !== 'task' && data.kind !== 'shopping') return null;
+  return {
+    nudgeId: data.nudgeId,
+    kind: data.kind,
+    refId: data.refId,
+    houseId: typeof data.houseId === 'string' ? data.houseId : '',
   };
 }
 
@@ -62,9 +126,12 @@ export interface SendNudgeParams {
   title: string;
   /** true: a pessoa vê "Alguém da casa" e o remetente não é gravado. */
   anonymous: boolean;
+  /** Primeiro nome de quem envia, usado no texto quando não é anônimo. */
+  senderName?: string;
 }
 
-export async function sendNudge(p: SendNudgeParams): Promise<void> {
+/** Salva o lembrete (com o limite de um por dia) e avisa o celular da pessoa na hora. */
+export async function sendNudge(p: SendNudgeParams): Promise<{ pushed: boolean }> {
   if (p.toUserId === p.fromUserId) throw new Error('Não é possível enviar um lembrete para você.');
   const title = p.title.trim().slice(0, 100);
   if (!title) throw new Error('Lembrete sem assunto.');
@@ -94,6 +161,16 @@ export async function sendNudge(p: SendNudgeParams): Promise<void> {
       throw new Error('Não foi possível enviar o lembrete para esta pessoa.');
     throw e;
   }
+
+  const fromUserId = p.anonymous ? null : p.fromUserId;
+  const text = describeNudge({ fromUserId, kind: p.kind, title }, p.senderName);
+  const devices = await pushNudge(p.toUserId, text, {
+    nudgeId: id,
+    kind: p.kind,
+    refId: p.refId,
+    houseId: p.houseId,
+  });
+  return { pushed: devices > 0 };
 }
 
 const toDate = (v: unknown): Date =>
