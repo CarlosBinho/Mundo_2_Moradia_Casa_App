@@ -4,6 +4,8 @@ import * as Clipboard from 'expo-clipboard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSession } from './Session';
+import { useNudges } from './Nudges';
+import { describeNudge, markNudgeSeen } from '@/services/nudgeService';
 import { MainRoutes } from './Finance';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -33,7 +35,8 @@ import { formatCurrency, formatDate } from '@/utils/formatters';
 export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>) {
   const { colors } = useTheme();
   const { user } = useAuth();
-  const { house, refresh } = useSession();
+  const { house, members, refresh } = useSession();
+  const nudges = useNudges();
 
   const [balance, setBalance] = useState<MemberBalance | null>(null);
   const [taskOccurrences, setTaskOccurrences] = useState<TaskOccurrence[]>([]);
@@ -115,6 +118,31 @@ export function Home({ navigation }: NativeStackScreenProps<MainRoutes, 'Home'>)
         await Promise.all([refresh(), fetchHomeData()]);
       }}
     >
+      {/* Lembretes que outros moradores enviaram: tocar abre o assunto e marca como visto. */}
+      {nudges.length > 0 && (
+        <Section header="Lembretes para você">
+          {nudges.map((n) => {
+            const sender = members.find((m) => m.userId === n.fromUserId)?.displayName;
+            const text = describeNudge(n, sender?.split(' ')[0]);
+            return (
+              <Row
+                key={n.id}
+                leading={<IconTile icon="bell" color="#c8102e" />}
+                title={text.title}
+                subtitle={text.body}
+                onPress={() => {
+                  void markNudgeSeen(n.id).catch(() => {});
+                  if (n.kind === 'expense') navigation.navigate('Detail', { expenseId: n.refId });
+                  else if (n.kind === 'task')
+                    navigation.navigate('Tasks', { highlightOccurrenceId: n.refId });
+                  else navigation.navigate('Shopping');
+                }}
+              />
+            );
+          })}
+        </Section>
+      )}
+
       {/* Só o que pede atenção agora; o que está em dia não ocupa espaço. */}
       {balance ? (
         <Section header="Para hoje">
