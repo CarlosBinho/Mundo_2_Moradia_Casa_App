@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
+import { useNudgeSender } from './Nudges';
 import { MainRoutes } from './Finance';
 import {
   Badge,
@@ -341,6 +342,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
   }
 
   const [showActions, actionSheet] = useActionSheet();
+  const nudge = useNudgeSender();
 
   const displayedOccurrences =
     tab === 'history'
@@ -565,6 +567,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
         {selectedOccurrence &&
           (() => {
             const detailTask = getTaskById(selectedOccurrence.taskId);
+            const assignee = members.find((m) => m.userId === selectedOccurrence.assigneeId);
             const canComplete =
               selectedOccurrence.status !== 'completed' &&
               selectedOccurrence.assigneeId === user?.uid;
@@ -632,6 +635,35 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                     onPress={() => void handleComplete(selectedOccurrence.id)}
                   />
                 )}
+                {/* Tarefa de outra pessoa ainda pendente: dá para lembrar com discrição. */}
+                {assignee &&
+                  selectedOccurrence.status !== 'completed' &&
+                  selectedOccurrence.assigneeId !== user?.uid &&
+                  (nudge.wasSent(selectedOccurrence.id, assignee.userId) ? (
+                    <Button
+                      title="Lembrete enviado"
+                      icon="checkmark"
+                      secondary
+                      disabled
+                      onPress={() => {}}
+                    />
+                  ) : (
+                    <Button
+                      title={`Lembrar ${assignee.displayName.split(' ')[0]}`}
+                      icon="bell"
+                      secondary
+                      onPress={() =>
+                        nudge.ask(
+                          {
+                            kind: 'task',
+                            refId: selectedOccurrence.id,
+                            title: getTaskTitle(selectedOccurrence.taskId),
+                          },
+                          assignee,
+                        )
+                      }
+                    />
+                  ))}
               </>
             );
           })()}
