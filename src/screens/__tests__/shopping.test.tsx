@@ -81,7 +81,7 @@ test('o botão + abre a folha, valida o nome e adiciona o item', async () => {
   mockAdd.mockResolvedValue({});
   const ui = open();
   expect(ui.queryByLabelText('Nome do produto')).toBeNull();
-  fireEvent.press(ui.getByLabelText('Adicionar item à lista'));
+  fireEvent.press(ui.getByLabelText('Adicionar item'));
   expect(ui.getByText('Novo item')).toBeTruthy();
 
   fireEvent.press(ui.getByText('Adicionar'));
@@ -104,7 +104,7 @@ test('o botão + abre a folha, valida o nome e adiciona o item', async () => {
 test('falha ao adicionar aparece dentro da folha e ela continua aberta', async () => {
   mockAdd.mockRejectedValue(new Error('Sem conexão com o serviço.'));
   const ui = open();
-  fireEvent.press(ui.getByLabelText('Adicionar item à lista'));
+  fireEvent.press(ui.getByLabelText('Adicionar item'));
   fireEvent.changeText(ui.getByLabelText('Nome do produto'), 'Arroz');
   fireEvent.press(ui.getByText('Adicionar'));
   await waitFor(() =>

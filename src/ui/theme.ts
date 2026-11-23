@@ -22,43 +22,10 @@ export type ThemeColors = {
   warning: string;
 };
 
-// Paleta no padrão iOS (HIG): fundo agrupado, superfícies brancas e roxo como cor de destaque.
-// Todos os pares de texto/fundo passam no contraste mínimo 4,5:1 (WCAG AA).
-export const lightColors: ThemeColors = {
-  bg: '#ececf1',
-  surface: '#ffffff',
-  ink: '#111113',
-  muted: '#4a4a50',
-  label: '#4a4a50',
-  primary: '#4a23b5',
-  onPrimary: '#ffffff',
-  border: '#d6d6dc',
-  soft: '#e3dafa',
-  danger: '#b00017',
-  onDanger: '#ffffff',
-  dangerSoft: '#ffdde0',
-  amount: '#111113',
-  success: '#1a7a37',
-  warning: '#8f3000',
-};
-
-export const darkColors: ThemeColors = {
-  bg: '#000000',
-  surface: '#1c1c1e',
-  ink: '#ffffff',
-  muted: '#aeaeb2',
-  label: '#aeaeb2',
-  primary: '#b9a4ff',
-  onPrimary: '#1a1033',
-  border: '#38383a',
-  soft: '#2d2350',
-  danger: '#ff8f99',
-  onDanger: '#2a0d14',
-  dangerSoft: '#3c151a',
-  amount: '#ffffff',
-  success: '#7ee2a0',
-  warning: '#ffb27a',
-};
+// As cores ficam em palette.ts (iOS) e palette.android.ts (Material 3, Android).
+// O Expo escolhe o arquivo certo para cada plataforma no build.
+import { darkColors, lightColors } from './palette';
+export { darkColors, lightColors };
 
 /**
  * Fonte dos títulos e valores. No iOS usa a SF Pro Rounded, versão arredondada da fonte do
@@ -68,6 +35,7 @@ export const darkColors: ThemeColors = {
 export const roundedFont = Platform.select({ ios: { fontFamily: 'ui-rounded' }, default: {} });
 
 export function createStyles(colors: ThemeColors) {
+  const android = Platform.OS === 'android';
   return StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.bg },
     content: {
@@ -82,37 +50,56 @@ export function createStyles(colors: ThemeColors) {
     // Título grande (Large Title) e subtítulo no tamanho de texto do sistema.
     title: {
       ...roundedFont,
-      fontSize: 34,
-      lineHeight: 41,
-      fontWeight: '700',
-      letterSpacing: 0.37,
+      // Android: título do app bar grande do Material 3 (32/40).
+      fontSize: android ? 32 : 34,
+      lineHeight: android ? 40 : 41,
+      fontWeight: android ? '600' : '700',
+      letterSpacing: android ? 0 : 0.37,
       color: colors.ink,
     },
     sub: { fontSize: 15, lineHeight: 20, color: colors.muted },
     label: { fontSize: 13, lineHeight: 18, color: colors.label, marginBottom: 6, marginLeft: 4 },
-    input: {
-      backgroundColor: colors.surface,
-      borderRadius: 12,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      minHeight: 48,
-      color: colors.ink,
-      fontSize: 17,
-    },
+    // iOS: campo preenchido no fundo da lista. Android: campo com contorno do Material 3.
+    input: android
+      ? {
+          backgroundColor: 'transparent',
+          borderWidth: 1,
+          borderColor: colors.muted,
+          borderRadius: 4,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          minHeight: 56,
+          color: colors.ink,
+          fontSize: 16,
+        }
+      : {
+          backgroundColor: colors.surface,
+          borderRadius: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          minHeight: 48,
+          color: colors.ink,
+          fontSize: 17,
+        },
     // Botão principal em cápsula, com área de toque mínima de 44 pt.
     button: {
       backgroundColor: colors.primary,
-      paddingHorizontal: 20,
-      paddingVertical: 14,
-      borderRadius: 26,
-      minHeight: 52,
+      paddingHorizontal: android ? 24 : 20,
+      paddingVertical: android ? 12 : 14,
+      borderRadius: android ? 24 : 26,
+      minHeight: android ? 48 : 52,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    buttonText: { color: colors.onPrimary, fontSize: 17, fontWeight: '600' },
+    buttonText: {
+      color: colors.onPrimary,
+      fontSize: android ? 15 : 17,
+      fontWeight: '600',
+      letterSpacing: android ? 0.1 : 0,
+    },
     card: {
       padding: 16,
-      borderRadius: 16,
+      borderRadius: android ? 12 : 16,
       backgroundColor: colors.surface,
       gap: 8,
     },

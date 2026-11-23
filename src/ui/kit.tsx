@@ -14,97 +14,16 @@ import {
   TextInputProps,
   View,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DesignIcon, IconName } from './DesignIcon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemePreference } from './theme';
+import { BarButton, IconButton, Segmented, SegmentedButtons } from './controls';
+export { BarButton, IconButton, Segmented };
 export { useTheme };
 
 /** Indica que a tela está dentro das abas, para reservar espaço à barra flutuante. */
 export const TabInsetContext = React.createContext(false);
-/** Botão redondo com ícone, usado na barra de navegação (voltar, +, avisos). */
-export function IconButton({
-  icon,
-  label,
-  onPress,
-  size = 44,
-}: {
-  icon: IconName;
-  label: string;
-  onPress: () => void;
-  size?: number;
-}) {
-  const { colors, mode } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      hitSlop={size < 44 ? (44 - size) / 2 : 0}
-      style={({ pressed }) => ({
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)',
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <DesignIcon
-        name={icon}
-        size={icon === 'back' || icon === 'next' || icon === 'xmark' ? 20 : 22}
-      />
-    </Pressable>
-  );
-}
-
-/** Botão de texto em cápsula da barra (ex.: Editar). `prominent` usa a cor do app. */
-export function BarButton({
-  title,
-  onPress,
-  prominent = false,
-  disabled = false,
-}: {
-  title: string;
-  onPress: () => void;
-  prominent?: boolean;
-  disabled?: boolean;
-}) {
-  const { colors, mode } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 44,
-        paddingHorizontal: 18,
-        borderRadius: 22,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: prominent ? colors.primary : colors.surface,
-        borderWidth: prominent ? 0 : 1,
-        borderColor: mode === 'dark' ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)',
-        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
-      })}
-    >
-      <Text
-        style={{
-          fontSize: 17,
-          fontWeight: prominent ? '600' : '500',
-          color: prominent ? colors.onPrimary : colors.ink,
-        }}
-      >
-        {title}
-      </Text>
-    </Pressable>
-  );
-}
-
 /** Barra de uma folha (sheet): fechar ou voltar à esquerda, título no centro e ação principal à direita. */
 export type SheetBar = {
   onClose: () => void;
@@ -126,6 +45,7 @@ export function Page({
   refreshing,
   sheet,
   hero,
+  add,
 }: {
   title: string;
   subtitle?: string;
@@ -139,9 +59,25 @@ export function Page({
   sheet?: SheetBar;
   /** Conteúdo acima do título (ex.: a marca na tela de boas-vindas). */
   hero?: React.ReactNode;
+  /**
+   * Ação principal de criar (ex.: Nova despesa). No iOS vira o botão + da barra;
+   * no Android vira o botão flutuante (FAB) do Material 3.
+   */
+  add?: { label: string; onPress: () => void };
 }) {
   const { styles, colors } = useTheme();
   const inTabs = React.useContext(TabInsetContext);
+  const insets = useSafeAreaInsets();
+  const android = Platform.OS === 'android';
+  const barActions =
+    add && !android ? (
+      <>
+        <IconButton icon="plus" label={add.label} onPress={add.onPress} />
+        {actions}
+      </>
+    ) : (
+      actions
+    );
   const [internalRefreshing, setInternalRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     if (!onRefresh) return;
@@ -160,7 +96,11 @@ export function Page({
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.content, inTabs && { paddingBottom: 120 }]}
+          contentContainerStyle={[
+            styles.content,
+            inTabs && { paddingBottom: 120 },
+            add && android && { paddingBottom: inTabs ? 200 : 104 },
+          ]}
           refreshControl={
             onRefresh ? (
               <RefreshControl
@@ -180,7 +120,7 @@ export function Page({
               {/* Barra de navegação: voltar à esquerda e ações à direita, como no iOS. */}
               <View style={[styles.row, { minHeight: 52 }]}>
                 {back ? <IconButton icon="back" label="Voltar" onPress={back} /> : <View />}
-                {actions ? <View style={[styles.row, { gap: 10 }]}>{actions}</View> : null}
+                {barActions ? <View style={[styles.row, { gap: 10 }]}>{barActions}</View> : null}
               </View>
               {hero}
               <View style={{ gap: 4, marginTop: -8 }}>
@@ -194,6 +134,13 @@ export function Page({
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
+      {add && android ? (
+        <Fab
+          label={add.label}
+          onPress={add.onPress}
+          bottom={(inTabs ? 80 + insets.bottom : insets.bottom) + 16}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -219,14 +166,23 @@ function SheetHeader({
         <Text
           accessibilityRole="header"
           numberOfLines={1}
-          style={[styles.heading, { flex: 1, textAlign: 'center' }]}
+          style={[
+            styles.heading,
+            // Android (diálogo em tela cheia): título alinhado ao início, junto do X.
+            {
+              flex: 1,
+              textAlign: Platform.OS === 'android' ? 'left' : 'center',
+              fontSize: Platform.OS === 'android' ? 20 : 17,
+            },
+          ]}
         >
           {title}
         </Text>
         {sheet.action && sheet.onAction ? (
           <BarButton
             title={sheet.action}
-            prominent
+            // iOS 26: cápsula na cor do app. Android: botão de texto do diálogo em tela cheia.
+            prominent={Platform.OS !== 'android'}
             disabled={sheet.actionDisabled}
             onPress={sheet.onAction}
           />
@@ -292,6 +248,35 @@ export function Sheet({
     </Modal>
   );
 }
+/** Botão flutuante estendido do Material 3 (só Android). */
+function Fab({ label, onPress, bottom }: { label: string; onPress: () => void; bottom: number }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      android_ripple={{ color: 'rgba(255,255,255,0.24)' }}
+      style={{
+        position: 'absolute',
+        right: 16,
+        bottom,
+        height: 56,
+        paddingHorizontal: 20,
+        borderRadius: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        overflow: 'hidden',
+        backgroundColor: colors.primary,
+        elevation: 6,
+      }}
+    >
+      <DesignIcon name="plus" size={24} color={colors.onPrimary} strokeWidth={2.2} />
+      <Text style={{ fontSize: 15, fontWeight: '600', color: colors.onPrimary }}>{label}</Text>
+    </Pressable>
+  );
+}
 
 /** Seletor completo de aparência: claro, escuro ou seguir o sistema. */
 export function ThemeSelector() {
@@ -302,7 +287,7 @@ export function ThemeSelector() {
     { value: 'system', label: 'Sistema' },
   ];
   return (
-    <Segmented
+    <SegmentedButtons
       options={options.map((o) => o.label)}
       selected={options.findIndex((o) => o.value === preference)}
       onChange={(i) => setPreference(options[i].value)}
@@ -310,58 +295,6 @@ export function ThemeSelector() {
   );
 }
 
-/** Controle segmentado (UISegmentedControl): troca o conteúdo da mesma tela. */
-export function Segmented({
-  options,
-  selected,
-  onChange,
-}: {
-  options: string[];
-  selected: number;
-  onChange: (index: number) => void;
-}) {
-  const { styles, colors, mode } = useTheme();
-  return (
-    <View style={styles.tabs} accessibilityRole="tablist">
-      {options.map((label, i) => {
-        const on = i === selected;
-        return (
-          <Pressable
-            key={label}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => onChange(i)}
-            style={[
-              {
-                flex: 1,
-                minHeight: 34,
-                paddingHorizontal: 8,
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: 100,
-              },
-              on && {
-                backgroundColor: mode === 'dark' ? '#5a5a5f' : colors.surface,
-                shadowColor: '#000',
-                shadowOpacity: 0.12,
-                shadowRadius: 4,
-                shadowOffset: { width: 0, height: 2 },
-                elevation: 2,
-              },
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={{ fontSize: 14, fontWeight: on ? '600' : '500', color: colors.ink }}
-            >
-              {label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 export function Button({
   title,
   onPress,
@@ -531,6 +464,40 @@ export function Badge({ text, tone = 'tint' }: { text: string; tone?: BadgeTone 
   );
 }
 
+/**
+ * Cabeçalho de lista. iOS: texto pequeno em caixa alta e cinza.
+ * Android: subtítulo do Material 3, em caixa normal e na cor do app.
+ */
+export function ListHeader({ text }: { text: string }) {
+  const { colors } = useTheme();
+  const android = Platform.OS === 'android';
+  return (
+    <Text
+      accessibilityRole="header"
+      style={
+        android
+          ? {
+              fontSize: 14,
+              fontWeight: '600',
+              color: colors.primary,
+              marginLeft: 16,
+              marginBottom: 8,
+            }
+          : {
+              fontSize: 13,
+              color: colors.muted,
+              textTransform: 'uppercase',
+              letterSpacing: 0.2,
+              marginLeft: 16,
+              marginBottom: 7,
+            }
+      }
+    >
+      {text}
+    </Text>
+  );
+}
+
 /** Lista agrupada (inset grouped): cabeçalho, linhas separadas e rodapé. */
 export function Section({
   header,
@@ -545,21 +512,14 @@ export function Section({
   const items = React.Children.toArray(children).filter(Boolean);
   return (
     <View>
-      {header && (
-        <Text
-          style={{
-            fontSize: 13,
-            color: colors.muted,
-            textTransform: 'uppercase',
-            letterSpacing: 0.2,
-            marginLeft: 16,
-            marginBottom: 7,
-          }}
-        >
-          {header}
-        </Text>
-      )}
-      <View style={{ backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden' }}>
+      {header && <ListHeader text={header} />}
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderRadius: Platform.OS === 'android' ? 12 : 16,
+          overflow: 'hidden',
+        }}
+      >
         {items.map((child, i) => (
           <View key={i}>
             {i > 0 && (
@@ -662,7 +622,12 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      style={({ pressed }) => [style, pressed && { backgroundColor: colors.border }]}
+      android_ripple={{ color: colors.soft }}
+      style={({ pressed }) => [
+        style,
+        // No Android o toque mostra a onda (ripple); no iOS a linha escurece.
+        pressed && Platform.OS !== 'android' && { backgroundColor: colors.border },
+      ]}
     >
       {body}
     </Pressable>
