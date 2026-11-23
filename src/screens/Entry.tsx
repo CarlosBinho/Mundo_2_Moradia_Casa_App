@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, ErrorText, Field, Page, useTheme } from '@/ui/kit';
+import { Button, ErrorText, Field, IconTile, Page, Row, Section, useTheme } from '@/ui/kit';
+import { AppMark } from '@/ui/AppMark';
 import * as houses from '@/services/houseService';
 import { newRequestId } from '@/services/api';
 export function Entry() {
@@ -45,15 +46,35 @@ export function Entry() {
       <Page
         title={'Sua casa,\nno mesmo ritmo.'}
         subtitle="Contas claras e mais espaço para conviver."
+        hero={
+          <View style={{ marginBottom: 24 }}>
+            <AppMark size={80} />
+          </View>
+        }
       >
-        <View style={[styles.card, { marginVertical: 35 }]}>
-          <Text style={styles.heading}>Organize os gastos da casa</Text>
-          <Text style={styles.sub}>
-            Veja o que falta pagar, para quem e o que já foi registrado.
-          </Text>
+        <View style={{ gap: 22, marginVertical: 24 }}>
+          {(
+            [
+              [
+                'wallet',
+                'Contas claras',
+                'Veja o que falta pagar, para quem e o que já foi registrado.',
+              ],
+              ['check', 'Tarefas divididas', 'Rodízio automático, sem precisar perguntar.'],
+              ['cart', 'Compras em dia', 'Uma lista só para toda a casa.'],
+            ] as const
+          ).map(([icon, title, text]) => (
+            <View key={title} style={[styles.row, { justifyContent: 'flex-start', gap: 16 }]}>
+              <IconTile icon={icon} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.heading}>{title}</Text>
+                <Text style={styles.sub}>{text}</Text>
+              </View>
+            </View>
+          ))}
         </View>
         <Button title="Criar minha conta" onPress={() => change('signup')} />
-        <Button title="Já tenho uma conta" secondary onPress={() => change('login')} />
+        <Button title="Já tenho uma conta" plain onPress={() => change('login')} />
         <ErrorText message={auth.error} />
       </Page>
     );
@@ -104,11 +125,11 @@ export function Entry() {
         onPress={() => void submit()}
       />
       {mode === 'login' && (
-        <Button title="Esqueci minha senha" secondary onPress={() => change('reset')} />
+        <Button title="Esqueci minha senha" plain onPress={() => change('reset')} />
       )}
       <Button
         title={mode === 'login' ? 'Não tenho conta — criar conta' : 'Já tenho conta — entrar'}
-        secondary
+        plain
         disabled={busy}
         onPress={() => change(mode === 'login' ? 'signup' : 'login')}
       />
@@ -116,13 +137,11 @@ export function Entry() {
   );
 }
 export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
-  const { styles, colors } = useTheme();
   const { user, signOut, deleteAccount } = useAuth();
   const [mode, setMode] = useState<'choice' | 'create' | 'join'>('choice');
   const [value, setValue] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
-    [confirmDelete, setConfirmDelete] = useState(false),
     [deleting, setDeleting] = useState(false),
     [needsPassword, setNeedsPassword] = useState(false),
     [password, setPassword] = useState('');
@@ -179,56 +198,85 @@ export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
     >
       {mode === 'choice' ? (
         <>
-          <Button title="Criar uma casa" onPress={() => change('create')} />
-          <Button title="Tenho um código de convite" secondary onPress={() => change('join')} />
-          <Button
-            title="Sair da conta"
-            secondary
-            onPress={() => void signOut().catch((e) => setError(e.message))}
-          />
-          {!confirmDelete ? (
-            <Button
-              title="Excluir minha conta"
-              danger
-              onPress={() => {
-                setError(null);
-                setConfirmDelete(true);
-              }}
+          <Section>
+            <Row
+              icon="house"
+              title="Criar uma casa"
+              subtitle="Comece um grupo e convide quem mora com você."
+              onPress={() => change('create')}
             />
-          ) : (
-            <View style={[styles.card, { borderColor: colors.danger }]}>
-              <Text style={styles.heading}>Excluir sua conta?</Text>
-              <Text style={styles.sub}>
-                Esta ação é permanente e não poderá ser desfeita. Seu acesso ao aplicativo será
-                removido.
-              </Text>
-              {needsPassword && (
+            <Row
+              icon="key"
+              iconColor="#636369"
+              title="Tenho um código de convite"
+              subtitle="Entre usando o código compartilhado pela sua casa."
+              onPress={() => change('join')}
+            />
+          </Section>
+          <Section header="Conta">
+            <Row
+              title="Sair da conta"
+              chevron={false}
+              onPress={() => void signOut().catch((e) => setError(e.message))}
+            />
+            {!needsPassword && (
+              <Row
+                title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
+                destructive
+                onPress={
+                  deleting
+                    ? undefined
+                    : () => {
+                        setError(null);
+                        Alert.alert(
+                          'Excluir sua conta?',
+                          'Esta ação é permanente. Seu acesso ao aplicativo será removido.',
+                          [
+                            { text: 'Cancelar', style: 'cancel' },
+                            {
+                              text: 'Excluir conta',
+                              style: 'destructive',
+                              onPress: () => void handleDeleteAccount(),
+                            },
+                          ],
+                        );
+                      }
+                }
+              />
+            )}
+          </Section>
+          {needsPassword && (
+            // Por segurança, o sistema pode pedir a senha de novo antes de excluir.
+            <Section
+              header="Confirme para excluir a conta"
+              footer="Por segurança, digite sua senha novamente."
+            >
+              <View style={{ padding: 16, gap: 12 }}>
                 <Field
-                  label="Confirme sua senha"
+                  label="Senha"
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry
                   autoCapitalize="none"
                 />
-              )}
-              <Button
-                title={deleting ? 'Excluindo conta...' : 'Sim, excluir minha conta'}
-                danger
-                disabled={deleting}
-                onPress={() => void handleDeleteAccount()}
-              />
-              <Button
-                title="Cancelar"
-                secondary
-                disabled={deleting}
-                onPress={() => {
-                  setConfirmDelete(false);
-                  setNeedsPassword(false);
-                  setPassword('');
-                  setError(null);
-                }}
-              />
-            </View>
+                <Button
+                  title={deleting ? 'Excluindo conta…' : 'Excluir minha conta'}
+                  danger
+                  disabled={deleting || !password}
+                  onPress={() => void handleDeleteAccount()}
+                />
+                <Button
+                  title="Cancelar"
+                  plain
+                  disabled={deleting}
+                  onPress={() => {
+                    setNeedsPassword(false);
+                    setPassword('');
+                    setError(null);
+                  }}
+                />
+              </View>
+            </Section>
           )}
         </>
       ) : (

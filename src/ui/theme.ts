@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 export type ThemeMode = 'light' | 'dark';
 /** Preferência escolhida pelo usuário. 'system' segue a configuração do aparelho. */
@@ -22,93 +22,118 @@ export type ThemeColors = {
   warning: string;
 };
 
+// Paleta no padrão iOS (HIG): fundo agrupado, superfícies brancas e roxo como cor de destaque.
+// Todos os pares de texto/fundo passam no contraste mínimo 4,5:1 (WCAG AA).
 export const lightColors: ThemeColors = {
-  bg: '#fdfcfb',
+  bg: '#ececf1',
   surface: '#ffffff',
-  ink: '#24202d',
-  muted: '#72697d',
-  label: '#615b69',
-  primary: '#6842c2',
+  ink: '#111113',
+  muted: '#4a4a50',
+  label: '#4a4a50',
+  primary: '#4a23b5',
   onPrimary: '#ffffff',
-  border: '#e5dceb',
-  soft: '#f0ebf5',
-  danger: '#ad2844',
+  border: '#d6d6dc',
+  soft: '#e3dafa',
+  danger: '#b00017',
   onDanger: '#ffffff',
-  dangerSoft: '#fdf8f8',
-  amount: '#493253',
-  success: '#2d8a4e',
-  warning: '#c97800',
+  dangerSoft: '#ffdde0',
+  amount: '#111113',
+  success: '#1a7a37',
+  warning: '#8f3000',
 };
 
 export const darkColors: ThemeColors = {
-  bg: '#14111a',
-  surface: '#1f1a27',
-  ink: '#efeaf5',
-  muted: '#a89fb4',
-  label: '#c3bad0',
-  primary: '#b49cf5',
-  onPrimary: '#1d1430',
-  border: '#352d40',
-  soft: '#2a2334',
-  danger: '#f0788f',
+  bg: '#000000',
+  surface: '#1c1c1e',
+  ink: '#ffffff',
+  muted: '#aeaeb2',
+  label: '#aeaeb2',
+  primary: '#b9a4ff',
+  onPrimary: '#1a1033',
+  border: '#38383a',
+  soft: '#2d2350',
+  danger: '#ff8f99',
   onDanger: '#2a0d14',
-  dangerSoft: '#2d1a20',
-  amount: '#e3d4f0',
-  success: '#5fcf8a',
-  warning: '#f0b34d',
+  dangerSoft: '#3c151a',
+  amount: '#ffffff',
+  success: '#7ee2a0',
+  warning: '#ffb27a',
 };
+
+/**
+ * Fonte dos títulos e valores. No iOS usa a SF Pro Rounded, versão arredondada da fonte do
+ * sistema (nada a baixar, respeita o tamanho de texto do aparelho). Nas outras plataformas
+ * fica a fonte padrão do sistema.
+ */
+export const roundedFont = Platform.select({ ios: { fontFamily: 'ui-rounded' }, default: {} });
 
 export function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.bg },
     content: {
-      padding: 24,
+      paddingHorizontal: 16,
+      paddingTop: 4,
       gap: 16,
       width: '100%',
       maxWidth: 560,
       alignSelf: 'center',
       paddingBottom: 40,
     },
-    title: { fontSize: 29, fontWeight: '700', letterSpacing: -1, color: colors.ink },
-    sub: { fontSize: 13, lineHeight: 21, color: colors.muted },
-    label: { fontSize: 13, color: colors.label, marginBottom: 8 },
+    // Título grande (Large Title) e subtítulo no tamanho de texto do sistema.
+    title: {
+      ...roundedFont,
+      fontSize: 34,
+      lineHeight: 41,
+      fontWeight: '700',
+      letterSpacing: 0.37,
+      color: colors.ink,
+    },
+    sub: { fontSize: 15, lineHeight: 20, color: colors.muted },
+    label: { fontSize: 13, lineHeight: 18, color: colors.label, marginBottom: 6, marginLeft: 4 },
     input: {
       backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: 10,
-      padding: 14,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
       minHeight: 48,
       color: colors.ink,
-      fontSize: 15,
+      fontSize: 17,
     },
+    // Botão principal em cápsula, com área de toque mínima de 44 pt.
     button: {
       backgroundColor: colors.primary,
-      padding: 15,
-      borderRadius: 11,
-      minHeight: 50,
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderRadius: 26,
+      minHeight: 52,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    buttonText: { color: colors.onPrimary, fontSize: 14, fontWeight: '600' },
+    buttonText: { color: colors.onPrimary, fontSize: 17, fontWeight: '600' },
     card: {
-      padding: 18,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: 13,
+      padding: 16,
+      borderRadius: 16,
       backgroundColor: colors.surface,
       gap: 8,
     },
     row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-    heading: { fontSize: 17, fontWeight: '600', color: colors.ink },
-    amount: { fontSize: 30, fontWeight: '600', color: colors.amount },
-    error: { color: colors.danger, fontSize: 14, lineHeight: 21 },
+    heading: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink },
+    amount: {
+      ...roundedFont,
+      fontSize: 34,
+      lineHeight: 41,
+      fontWeight: '700',
+      color: colors.amount,
+      fontVariant: ['tabular-nums'],
+    },
+    error: { color: colors.danger, fontSize: 15, lineHeight: 20 },
+    // Controle segmentado em cápsula.
     tabs: {
       flexDirection: 'row',
-      gap: 6,
-      backgroundColor: colors.soft,
-      padding: 4,
-      borderRadius: 11,
+      gap: 2,
+      backgroundColor: colors.border,
+      padding: 2,
+      borderRadius: 100,
     },
   });
 }

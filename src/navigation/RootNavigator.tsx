@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { NavigationProp, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { Entry, HouseEntry } from '@/screens/Entry';
@@ -10,11 +11,33 @@ import { Home, HouseScreen } from '@/screens/Home';
 import { TasksScreen } from '@/screens/Tasks';
 import { ShoppingScreen } from '@/screens/Shopping';
 import { Session } from '@/screens/Session';
+import { NudgesProvider } from '@/screens/Nudges';
 import { House, HouseMember } from '@/types/house';
 import * as service from '@/services/houseService';
 import * as notificationService from '@/services/notificationService';
-import { Busy, Button, ErrorText, Page } from '@/ui/kit';
-const Stack = createNativeStackNavigator<MainRoutes>();
+import * as nudgeService from '@/services/nudgeService';
+import { Busy, Button, ErrorText, Page, TabInsetContext } from '@/ui/kit';
+import { FloatingTabBar } from '@/ui/TabBar';
+const Stack = createNativeStackNavigator<MainRoutes & { Tabs: undefined }>();
+const Tab = createBottomTabNavigator<MainRoutes>();
+
+/** Abas principais: Início, Contas, Tarefas e Compras. */
+function MainTabs() {
+  return (
+    <Tab.Navigator
+      tabBar={(props) => <FloatingTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
+      screenLayout={({ children }) => (
+        <TabInsetContext.Provider value>{children}</TabInsetContext.Provider>
+      )}
+    >
+      <Tab.Screen name="Home" component={Home} options={{ title: 'Início' }} />
+      <Tab.Screen name="Accounts" component={Accounts} options={{ title: 'Contas' }} />
+      <Tab.Screen name="Tasks" component={TasksScreen} options={{ title: 'Tarefas' }} />
+      <Tab.Screen name="Shopping" component={ShoppingScreen} options={{ title: 'Compras' }} />
+    </Tab.Navigator>
+  );
+}
 
 if (Platform.OS !== 'web') {
   try {
@@ -45,6 +68,17 @@ function NotificationNavigationBridge({ houseId, userId }: { houseId: string; us
 
     const handleResponse = (response: unknown) => {
       if (!active) return;
+      // Lembrete de um morador: abre a conta, a tarefa ou a lista de compras.
+      const nudge = nudgeService.extractNudgeFromNotification(response);
+      if (nudge) {
+        if (nudge.houseId && nudge.houseId !== houseId) return;
+        void nudgeService.markNudgeSeen(nudge.nudgeId).catch(() => {});
+        if (nudge.kind === 'expense') navigation.navigate('Detail', { expenseId: nudge.refId });
+        else if (nudge.kind === 'task')
+          navigation.navigate('Tasks', { highlightOccurrenceId: nudge.refId });
+        else navigation.navigate('Shopping');
+        return;
+      }
       const target = notificationService.extractOccurrenceTargetFromNotification(response);
       if (!target) return;
       if (target.houseId && target.houseId !== houseId) return;
@@ -127,16 +161,25 @@ function SignedIn() {
   if (!house) return <HouseEntry onReady={refresh} />;
   return (
     <Session.Provider value={{ house, members, refresh }}>
-      <NotificationNavigationBridge houseId={house.id} userId={user!.uid} />
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Home" component={Home} />
-        <Stack.Screen name="Accounts" component={Accounts} />
-        <Stack.Screen name="Detail" component={Detail} />
-        <Stack.Screen name="Form" component={ExpenseForm} />
-        <Stack.Screen name="House" component={HouseScreen} />
-        <Stack.Screen name="Tasks" component={TasksScreen} />
-        <Stack.Screen name="Shopping" component={ShoppingScreen} />
-      </Stack.Navigator>
+      <NudgesProvider>
+        <NotificationNavigationBridge houseId={house.id} userId={user!.uid} />
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Tabs" component={MainTabs} />
+          <Stack.Screen name="Detail" component={Detail} />
+          {/* Criar e editar despesa abrem como folha (sheet), como no iOS. */}
+          {/* No Android abre como diálogo em tela cheia subindo de baixo, igual às outras folhas. */}
+          <Stack.Screen
+            name="Form"
+            component={ExpenseForm}
+            options={
+              Platform.OS === 'ios'
+                ? { presentation: 'modal' }
+                : { presentation: 'fullScreenModal', animation: 'slide_from_bottom' }
+            }
+          />
+          <Stack.Screen name="House" component={HouseScreen} />
+        </Stack.Navigator>
+      </NudgesProvider>
     </Session.Provider>
   );
 }

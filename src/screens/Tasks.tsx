@@ -1,11 +1,31 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
+import { useNudgeSender } from './Nudges';
 import { MainRoutes } from './Finance';
-import { Button, Busy, ErrorText, Field, Page, useTheme } from '@/ui/kit';
+import {
+  Badge,
+  Button,
+  Busy,
+  ErrorText,
+  Field,
+  IconButton,
+  MonthSwitcher,
+  Page,
+  Row,
+  Section,
+  Sheet,
+  Segmented,
+  useTheme,
+} from '@/ui/kit';
+import { EmptyState } from '@/ui/EmptyState';
+import { AccountButton } from '@/ui/AccountButton';
+import { Avatar } from '@/ui/Avatar';
+import { DesignIcon } from '@/ui/DesignIcon';
+import { useActionSheet } from '@/ui/ActionSheet';
 import * as taskService from '@/services/taskService';
 import * as notificationService from '@/services/notificationService';
 import { Task, TaskOccurrence, TaskFrequency } from '@/types/task';
@@ -18,7 +38,7 @@ import {
 
 type Tab = 'pending' | 'mine' | 'history' | 'all';
 
-export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
+export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
   const { house, members, refresh } = useSession();
@@ -33,7 +53,6 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
   const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(
     route.params?.highlightOccurrenceId || null,
   );
@@ -62,6 +81,14 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
       setTab('pending');
     }
   }, [route.params?.highlightOccurrenceId]);
+
+  // Atalho "Tarefa" do Início: abre direto a folha de nova tarefa.
+  useEffect(() => {
+    if (route.params?.create) {
+      setEditingTaskId(null);
+      setCreating(true);
+    }
+  }, [route.params?.create]);
 
   const loadData = useCallback(() => {
     void revision;
@@ -173,10 +200,10 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     return 'Pendente';
   }
 
-  function getStatusColor(status: TaskOccurrence['status']) {
-    if (status === 'completed') return colors.success;
-    if (status === 'overdue') return colors.danger;
-    return colors.primary;
+  function getStatusTone(status: TaskOccurrence['status']) {
+    if (status === 'completed') return 'success' as const;
+    if (status === 'overdue') return 'danger' as const;
+    return 'warning' as const;
   }
 
   async function handleComplete(occurrenceId: string) {
@@ -185,6 +212,8 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     setError(null);
     try {
       await taskService.completeOccurrence(occurrenceId, user!.uid);
+      // Concluiu: fecha os detalhes e a lista já volta atualizada.
+      setSelectedOccurrenceId(null);
       setRevision((v) => v + 1);
     } catch (e) {
       setError((e as Error).message);
@@ -231,7 +260,6 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
 
   function startEditTask(task: Task) {
     setError(null);
-    setConfirmDeactivateId(null);
     setEditingTaskId(task.id);
     setTitle(task.title);
     setDescription(task.description || '');
@@ -304,7 +332,6 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     setError(null);
     try {
       await taskService.deactivateTask(taskId, user!.uid);
-      setConfirmDeactivateId(null);
       if (editingTaskId === taskId) {
         resetForm();
       }
@@ -315,6 +342,9 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
       setActionBusy(false);
     }
   }
+
+  const [showActions, actionSheet] = useActionSheet();
+  const nudge = useNudgeSender();
 
   const displayedOccurrences =
     tab === 'history'
@@ -331,11 +361,52 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
     monthOccurrences.find((o) => o.id === selectedOccurrenceId) ||
     null;
 
+  // Menu "…": o que não é do dia a dia sai da tela principal.
+  const moreButton = (
+    <IconButton
+      icon="more"
+      label="Mais opções de tarefas"
+      onPress={() =>
+        showActions({
+          options: [
+            { label: 'Histórico do mês', onPress: () => setTab('history') },
+            { label: 'Gerenciar tarefas da casa', onPress: () => setTab('all') },
+            {
+              label: notificationsEnabled ? 'Desativar lembretes' : 'Ativar lembretes',
+              onPress: () => {
+                if (!togglingNotifications) void handleToggleNotifications();
+              },
+            },
+          ],
+        })
+      }
+    />
+  );
+
   return (
     <Page
-      title="Tarefas da casa"
-      subtitle="Escalas rotativas para manter a casa no ritmo."
-      back={() => navigation.goBack()}
+      title={tab === 'history' ? 'Histórico' : tab === 'all' ? 'Tarefas da casa' : 'Tarefas'}
+      subtitle={
+        tab === 'history'
+          ? 'O que foi feito em cada mês.'
+          : tab === 'all'
+            ? 'Edite ou desative as tarefas combinadas.'
+            : 'Quem faz o quê, sem precisar perguntar.'
+      }
+      actions={
+        <>
+          <IconButton
+            icon="plus"
+            label="Nova tarefa"
+            onPress={() => {
+              resetForm();
+              setCreating(true);
+            }}
+          />
+          {moreButton}
+          <AccountButton />
+        </>
+      }
       onRefresh={async () => {
         setError(null);
         try {
@@ -359,547 +430,396 @@ export function TasksScreen({ route, navigation }: NativeStackScreenProps<MainRo
         }
       }}
     >
-      {/* Abas */}
-      <View style={styles.tabs}>
-        <Pressable
-          onPress={() => setTab('pending')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'pending' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.heading,
-              { fontSize: 12 },
-              tab === 'pending' && { color: colors.primary },
-            ]}
-          >
-            Pendentes
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('mine')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'mine' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[styles.heading, { fontSize: 12 }, tab === 'mine' && { color: colors.primary }]}
-          >
-            Minhas
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('history')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'history' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[
-              styles.heading,
-              { fontSize: 12 },
-              tab === 'history' && { color: colors.primary },
-            ]}
-          >
-            Histórico
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setTab('all')}
-          style={[
-            { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-            tab === 'all' && { backgroundColor: colors.surface },
-          ]}
-        >
-          <Text
-            style={[styles.heading, { fontSize: 12 }, tab === 'all' && { color: colors.primary }]}
-          >
-            Cadastradas
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* Preferência de Lembretes e Notificações */}
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heading}>Lembretes de tarefas</Text>
-            <Text style={styles.sub}>
-              {notificationsEnabled
-                ? 'Você receberá lembretes das tarefas atribuídas a você.'
-                : 'Os lembretes automáticos estão desativados para sua conta.'}
-            </Text>
-          </View>
-          <Button
-            title={notificationsEnabled ? '🔔 Ativados' : '🔕 Desativados'}
-            secondary={!notificationsEnabled}
-            disabled={togglingNotifications}
-            onPress={() => void handleToggleNotifications()}
-          />
-        </View>
-        {permissionDenied && (
-          <Text style={[styles.sub, { color: colors.warning }]}>
-            A permissão de notificações do sistema está desativada neste aparelho. O aplicativo
-            continua funcionando normalmente; ative nas configurações do sistema se quiser receber
-            alertas.
-          </Text>
-        )}
-      </View>
+      {/* Dia a dia: só duas visões. Histórico, gerenciar e lembretes ficam no menu "…". */}
+      {tab === 'pending' || tab === 'mine' ? (
+        <Segmented
+          options={['Da casa', 'Minhas']}
+          selected={tab === 'mine' ? 1 : 0}
+          onChange={(i) => setTab(i === 1 ? 'mine' : 'pending')}
+        />
+      ) : (
+        <Section>
+          <Row tint title="Voltar para as tarefas pendentes" onPress={() => setTab('pending')} />
+        </Section>
+      )}
+      {!notificationsEnabled && (
+        <Text style={styles.sub}>
+          Os lembretes de tarefas estão desativados. Para ativar, toque em “…” no topo.
+        </Text>
+      )}
+      {permissionDenied && notificationsEnabled && (
+        <Text style={styles.sub}>
+          As notificações estão desligadas nos ajustes do aparelho. Ative lá para receber os
+          lembretes.
+        </Text>
+      )}
 
       <ErrorText message={error} />
 
-      {/* Botão de Nova Tarefa / Formulário */}
-      {!creating ? (
-        <Button
-          title="+ Nova tarefa"
-          secondary
-          onPress={() => {
-            resetForm();
-            setCreating(true);
-          }}
+      {/* Nova tarefa / editar tarefa: folha sobre a tela */}
+      <Sheet
+        visible={creating}
+        title={editingTaskId ? 'Editar tarefa' : 'Nova tarefa'}
+        subtitle="Combine a rotina uma vez. A casa acompanha."
+        error={error}
+        onClose={() => {
+          if (!actionBusy) resetForm();
+        }}
+        action={actionBusy ? 'Salvando…' : editingTaskId ? 'Salvar' : 'Criar'}
+        actionDisabled={actionBusy}
+        onAction={() => void handleSaveTask()}
+      >
+        <Field
+          label="Título da tarefa"
+          placeholder="Ex: Lavar a louça, Tirar o lixo"
+          value={title}
+          onChangeText={setTitle}
         />
-      ) : (
-        <View style={[styles.card, { borderColor: colors.primary }]}>
-          <Text style={styles.heading}>{editingTaskId ? 'Editar Tarefa' : 'Nova Tarefa'}</Text>
-          <Field
-            label="Título da tarefa"
-            placeholder="Ex: Lavar a louça, Tirar o lixo"
-            value={title}
-            onChangeText={setTitle}
-          />
-          <Field
-            label="Descrição (opcional)"
-            placeholder="Orientações ou detalhes"
-            value={description}
-            onChangeText={setDescription}
-          />
+        <Field
+          label="Descrição (opcional)"
+          placeholder="Orientações ou detalhes"
+          value={description}
+          onChangeText={setDescription}
+        />
 
-          <Text style={styles.label}>Frequência da escala</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {(
-              [
-                { value: 'daily', label: 'Diária' },
-                { value: 'weekly', label: 'Semanal' },
-                { value: 'biweekly', label: 'Quinzenal' },
-                { value: 'monthly', label: 'Mensal' },
-                { value: 'custom', label: 'Personalizada' },
-              ] as const
-            ).map((opt) => (
-              <Button
-                key={opt.value}
-                title={opt.label}
-                secondary={frequency !== opt.value}
-                onPress={() => setFrequency(opt.value)}
-              />
-            ))}
-          </View>
-          {frequency === 'custom' && (
-            <Field
-              label="Repetir a cada quantos dias? (1 a 365)"
-              placeholder="Ex: 3"
-              value={customDays}
-              onChangeText={setCustomDays}
-              keyboardType="number-pad"
+        <Section header="Repetição">
+          {(
+            [
+              { value: 'daily', label: 'Todo dia' },
+              { value: 'weekly', label: 'Toda semana' },
+              { value: 'biweekly', label: 'A cada 15 dias' },
+              { value: 'monthly', label: 'Todo mês' },
+              { value: 'custom', label: 'Personalizada' },
+            ] as const
+          ).map((opt) => (
+            <Row
+              key={opt.value}
+              title={opt.label}
+              accessibilityLabel={`${opt.label}${frequency === opt.value ? ', selecionado' : ''}`}
+              trailing={
+                frequency === opt.value ? (
+                  <DesignIcon name="checkmark" size={20} color={colors.primary} strokeWidth={2.6} />
+                ) : undefined
+              }
+              chevron={false}
+              onPress={() => setFrequency(opt.value)}
             />
-          )}
+          ))}
+        </Section>
+        {frequency === 'custom' && (
+          <Field
+            label="Repetir a cada quantos dias? (1 a 365)"
+            placeholder="Ex: 3"
+            value={customDays}
+            onChangeText={setCustomDays}
+            keyboardType="number-pad"
+          />
+        )}
 
-          <Text style={styles.label}>Ordem do rodízio (participantes)</Text>
-          <Text style={styles.sub}>
-            Selecione quem participa e ajuste a ordem da fila com as setas ↑ ↓:
-          </Text>
+        <Section
+          header="Rodízio"
+          footer="Toque em alguém para incluir ou tirar do rodízio. As setas mudam a ordem da fila."
+        >
           {activeMembers.map((m) => {
             const orderIdx = selectedMembers.indexOf(m.userId);
             const isSelected = orderIdx !== -1;
             return (
-              <View
+              <Row
                 key={m.userId}
-                style={[
-                  styles.card,
-                  {
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                  },
-                  isSelected && { borderColor: colors.primary, backgroundColor: colors.soft },
-                ]}
-              >
-                <Pressable
-                  onPress={() => toggleMemberSelection(m.userId)}
-                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                >
-                  <Text style={[styles.heading, { flex: 1 }]} numberOfLines={1}>
-                    {isSelected ? `${orderIdx + 1}º · ` : ''}
-                    {m.displayName}
-                    {m.userId === user?.uid ? ' (você)' : ''}
-                  </Text>
-                </Pressable>
-
-                {isSelected && selectedMembers.length > 1 && (
-                  <View style={{ flexDirection: 'row', gap: 4 }}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Subir ${m.displayName} na ordem`}
-                      disabled={orderIdx === 0}
-                      onPress={() => moveMemberInRotation(m.userId, -1)}
-                      style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 6,
-                        borderRadius: 6,
-                        backgroundColor: colors.surface,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        opacity: orderIdx === 0 ? 0.4 : 1,
-                      }}
-                    >
-                      <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↑</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Descer ${m.displayName} na ordem`}
-                      disabled={orderIdx === selectedMembers.length - 1}
-                      onPress={() => moveMemberInRotation(m.userId, 1)}
-                      style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 6,
-                        borderRadius: 6,
-                        backgroundColor: colors.surface,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        opacity: orderIdx === selectedMembers.length - 1 ? 0.4 : 1,
-                      }}
-                    >
-                      <Text style={{ color: colors.ink, fontWeight: '700', fontSize: 12 }}>↓</Text>
-                    </Pressable>
-                  </View>
-                )}
-
-                <Pressable
-                  onPress={() => toggleMemberSelection(m.userId)}
-                  style={{
-                    backgroundColor: isSelected ? colors.primary : colors.surface,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 8,
-                    borderWidth: isSelected ? 0 : 1,
-                    borderColor: colors.border,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: isSelected ? colors.onPrimary : colors.muted,
-                      fontWeight: '700',
-                      fontSize: 12,
-                    }}
-                  >
-                    {isSelected ? '✓ Incluso' : '+ Adicionar'}
-                  </Text>
-                </Pressable>
-              </View>
+                leading={
+                  <DesignIcon
+                    name={isSelected ? 'check' : 'circle'}
+                    size={26}
+                    color={isSelected ? colors.primary : colors.muted}
+                  />
+                }
+                title={`${isSelected ? `${orderIdx + 1}º · ` : ''}${m.displayName}${
+                  m.userId === user?.uid ? ' (você)' : ''
+                }`}
+                accessibilityLabel={`${m.displayName}, ${isSelected ? `${orderIdx + 1}º no rodízio` : 'fora do rodízio'}`}
+                trailing={
+                  isSelected && selectedMembers.length > 1 ? (
+                    <View style={{ flexDirection: 'row' }}>
+                      <IconButton
+                        icon="up"
+                        size={36}
+                        label={`Subir ${m.displayName} na ordem`}
+                        onPress={() => moveMemberInRotation(m.userId, -1)}
+                      />
+                      <IconButton
+                        icon="down"
+                        size={36}
+                        label={`Descer ${m.displayName} na ordem`}
+                        onPress={() => moveMemberInRotation(m.userId, 1)}
+                      />
+                    </View>
+                  ) : undefined
+                }
+                chevron={false}
+                onPress={() => toggleMemberSelection(m.userId)}
+              />
             );
           })}
-
-          <Button
-            title={
-              actionBusy
-                ? 'Salvando...'
-                : editingTaskId
-                  ? 'Salvar alterações'
-                  : 'Criar tarefa com rodízio'
-            }
-            disabled={actionBusy}
-            onPress={() => void handleSaveTask()}
-          />
-          <Button
-            title="Cancelar"
-            secondary
-            disabled={actionBusy}
-            onPress={() => {
-              resetForm();
-            }}
-          />
-        </View>
-      )}
+        </Section>
+      </Sheet>
 
       {/* Detalhes da Ocorrência Selecionada */}
-      {selectedOccurrence && tab !== 'all' && (
-        <View style={[styles.card, { borderColor: colors.primary, borderWidth: 2 }]}>
-          <View style={styles.row}>
-            <Text style={[styles.heading, { flex: 1 }]}>
-              Detalhes: {getTaskTitle(selectedOccurrence.taskId)}
-            </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: '700',
-                color: getStatusColor(selectedOccurrence.status),
-              }}
-            >
-              {getStatusLabel(selectedOccurrence.status)}
-            </Text>
-          </View>
-
-          {(() => {
+      {/* Detalhes da tarefa: folha sobre a lista, aberta ao tocar numa tarefa */}
+      <Sheet
+        visible={!!selectedOccurrence && tab !== 'all'}
+        title={selectedOccurrence ? getTaskTitle(selectedOccurrence.taskId) : 'Tarefa'}
+        error={error}
+        onClose={() => setSelectedOccurrenceId(null)}
+      >
+        {selectedOccurrence &&
+          (() => {
             const detailTask = getTaskById(selectedOccurrence.taskId);
+            const assignee = members.find((m) => m.userId === selectedOccurrence.assigneeId);
+            const canComplete =
+              selectedOccurrence.status !== 'completed' &&
+              selectedOccurrence.assigneeId === user?.uid;
             return (
               <>
+                <Badge
+                  text={getStatusLabel(selectedOccurrence.status)}
+                  tone={getStatusTone(selectedOccurrence.status)}
+                />
                 {detailTask && !detailTask.active && (
-                  <Text style={[styles.sub, { fontStyle: 'italic' }]}>
-                    (Tarefa desativada — registro histórico preservado)
+                  <Text style={styles.sub}>
+                    Tarefa desativada. O registro do histórico foi mantido.
                   </Text>
                 )}
+                <Section>
+                  <Row
+                    leading={
+                      <Avatar
+                        id={selectedOccurrence.assigneeId}
+                        name={getMemberName(selectedOccurrence.assigneeId)}
+                        size={36}
+                      />
+                    }
+                    title={getMemberName(selectedOccurrence.assigneeId)}
+                    subtitle="Responsável por esta tarefa"
+                  />
+                </Section>
                 {!!detailTask?.description && (
-                  <Text style={styles.sub}>Instruções: {detailTask.description}</Text>
+                  <Section header="O que precisa ser feito">
+                    <Row title={detailTask.description} />
+                  </Section>
                 )}
-                <Text style={styles.sub}>
-                  Responsável: {getMemberName(selectedOccurrence.assigneeId)}
-                </Text>
-                <Text style={styles.sub}>
-                  Prazo limite: {formatDate(selectedOccurrence.dueDate)}
-                </Text>
-                <Text style={styles.sub}>
-                  Gerada em: {formatDateTime(selectedOccurrence.createdAt)}
-                </Text>
-                {selectedOccurrence.status === 'completed' && selectedOccurrence.completedAt && (
-                  <Text style={[styles.sub, { color: colors.success, fontWeight: '600' }]}>
-                    Concluída em {formatDateTime(selectedOccurrence.completedAt)} por{' '}
-                    {getMemberName(selectedOccurrence.completedBy || selectedOccurrence.assigneeId)}
-                  </Text>
-                )}
-                {detailTask && (
-                  <>
-                    <Text style={styles.sub}>
-                      Periodicidade:{' '}
-                      {taskService.formatTaskFrequency(
+                <Section
+                  footer={
+                    detailTask
+                      ? `Rodízio: ${detailTask.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')}.`
+                      : undefined
+                  }
+                >
+                  <Row title="Prazo" value={formatDate(selectedOccurrence.dueDate)} />
+                  {detailTask && (
+                    <Row
+                      title="Repetição"
+                      value={taskService.formatTaskFrequency(
                         detailTask.frequency,
                         detailTask.customIntervalDays,
                       )}
-                    </Text>
-                    <Text style={styles.sub}>
-                      Fila do rodízio:{' '}
-                      {detailTask.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
-                    </Text>
-                    {detailTask.active && (
-                      <Text style={styles.sub}>
-                        Próximo responsável: {getNextPerson(detailTask)}
-                      </Text>
-                    )}
-                  </>
+                    />
+                  )}
+                  {detailTask?.active && <Row title="Próximo" value={getNextPerson(detailTask)} />}
+                  {selectedOccurrence.status === 'completed' && selectedOccurrence.completedAt && (
+                    <Row
+                      title="Concluída"
+                      subtitle={`${formatDateTime(selectedOccurrence.completedAt)} por ${getMemberName(
+                        selectedOccurrence.completedBy || selectedOccurrence.assigneeId,
+                      )}`}
+                    />
+                  )}
+                </Section>
+                {canComplete && (
+                  <Button
+                    title={actionBusy ? 'Atualizando…' : 'Marcar como concluída'}
+                    icon={actionBusy ? undefined : 'checkmark'}
+                    disabled={actionBusy}
+                    onPress={() => void handleComplete(selectedOccurrence.id)}
+                  />
                 )}
+                {/* Tarefa de outra pessoa ainda pendente: dá para lembrar com discrição. */}
+                {assignee &&
+                  selectedOccurrence.status !== 'completed' &&
+                  selectedOccurrence.assigneeId !== user?.uid &&
+                  (nudge.wasSent(selectedOccurrence.id, assignee.userId) ? (
+                    <Button
+                      title="Lembrete enviado"
+                      icon="checkmark"
+                      secondary
+                      disabled
+                      onPress={() => {}}
+                    />
+                  ) : (
+                    <Button
+                      title={`Lembrar ${assignee.displayName.split(' ')[0]}`}
+                      icon="bell"
+                      secondary
+                      onPress={() =>
+                        nudge.ask(
+                          {
+                            kind: 'task',
+                            refId: selectedOccurrence.id,
+                            title: getTaskTitle(selectedOccurrence.taskId),
+                          },
+                          assignee,
+                        )
+                      }
+                    />
+                  ))}
               </>
             );
           })()}
-
-          {selectedOccurrence.status !== 'completed' &&
-            selectedOccurrence.assigneeId === user?.uid && (
-              <Button
-                title={actionBusy ? 'Atualizando...' : '✓ Marcar ocorrência como concluída'}
-                disabled={actionBusy}
-                onPress={() => void handleComplete(selectedOccurrence.id)}
-              />
-            )}
-          <Button title="Fechar detalhes" secondary onPress={() => setSelectedOccurrenceId(null)} />
-        </View>
-      )}
+      </Sheet>
 
       {/* Conteúdo da Aba selecionada */}
       {busy ? (
         <Busy />
       ) : tab === 'all' ? (
         <>
-          <Text style={styles.heading}>Tarefas configuradas na casa</Text>
           {tasks.length === 0 ? (
-            <View style={styles.card}>
-              <Text style={styles.sub}>Nenhuma tarefa ativa cadastrada no momento.</Text>
-            </View>
+            <EmptyState
+              illustration="tarefas"
+              title="Nenhuma tarefa ainda"
+              message="Combine a rotina uma vez: o aplicativo avisa quem é a vez de cada um."
+            />
           ) : (
-            tasks.map((task) => {
-              const isConfirmingDeactivate = confirmDeactivateId === task.id;
-              return (
-                <View key={task.id} style={styles.card}>
-                  <View style={styles.row}>
-                    <Text style={[styles.heading, { flex: 1 }]}>{task.title}</Text>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '600',
-                        color: colors.primary,
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {taskService.formatTaskFrequency(task.frequency, task.customIntervalDays)}
-                    </Text>
-                  </View>
-                  {!!task.description && <Text style={styles.sub}>{task.description}</Text>}
-                  <Text style={styles.sub}>
-                    Rodízio: {task.rotationOrder.map((uid) => getMemberName(uid)).join(' ➔ ')}
-                  </Text>
-                  <Text style={styles.sub}>Próximo na fila: {getNextPerson(task)}</Text>
-
-                  {!isConfirmingDeactivate ? (
-                    <View style={[styles.row, { marginTop: 4 }]}>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          title="Editar"
-                          secondary
-                          disabled={actionBusy}
-                          onPress={() => startEditTask(task)}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          title="Desativar"
-                          secondary
-                          disabled={actionBusy}
-                          onPress={() => {
+            <Section header="Tarefas da casa" footer="Toque numa tarefa para editar ou desativar.">
+              {tasks.map((task) => (
+                <Row
+                  key={task.id}
+                  icon="repeat"
+                  title={task.title}
+                  subtitle={`${taskService.formatTaskFrequency(
+                    task.frequency,
+                    task.customIntervalDays,
+                  )} · ${task.rotationOrder.map((uid) => getMemberName(uid)).join(' → ')} · próximo: ${getNextPerson(task)}`}
+                  menu
+                  accessibilityLabel={`${task.title}. Abrir ações`}
+                  onPress={() =>
+                    showActions({
+                      title: task.title,
+                      message: task.description || undefined,
+                      options: [
+                        { label: 'Editar tarefa', onPress: () => startEditTask(task) },
+                        {
+                          label: 'Desativar tarefa',
+                          destructive: true,
+                          onPress: () => {
                             setError(null);
-                            setConfirmDeactivateId(task.id);
-                          }}
-                        />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={[styles.card, { borderColor: colors.danger, marginTop: 8 }]}>
-                      <Text style={styles.heading}>Desativar &ldquo;{task.title}&rdquo;?</Text>
-                      <Text style={styles.sub}>
-                        Esta tarefa sairá da lista de tarefas ativas e não gerará novas escalas.
-                      </Text>
-                      <Button
-                        title={actionBusy ? 'Desativando...' : 'Sim, desativar tarefa'}
-                        danger
-                        disabled={actionBusy}
-                        onPress={() => void handleDeactivateTask(task.id)}
-                      />
-                      <Button
-                        title="Cancelar"
-                        secondary
-                        disabled={actionBusy}
-                        onPress={() => setConfirmDeactivateId(null)}
-                      />
-                    </View>
-                  )}
-                </View>
-              );
-            })
+                            Alert.alert(
+                              `Desativar “${task.title}”?`,
+                              'Ela sai das tarefas ativas e não gera novas escalas. O histórico continua salvo.',
+                              [
+                                { text: 'Cancelar', style: 'cancel' },
+                                {
+                                  text: 'Desativar',
+                                  style: 'destructive',
+                                  onPress: () => void handleDeactivateTask(task.id),
+                                },
+                              ],
+                            );
+                          },
+                        },
+                      ],
+                    })
+                  }
+                />
+              ))}
+            </Section>
           )}
         </>
       ) : (
         <>
           {tab === 'history' && (
             <>
-              <View style={[styles.card, styles.row]}>
-                <Button title="‹" secondary onPress={() => shiftMonth(-1)} />
-                <Text accessibilityLabel="Mês consultado" style={styles.heading}>
-                  {formatCompetence(month)}
-                </Text>
-                <Button title="›" secondary onPress={() => shiftMonth(1)} />
-              </View>
-              <View style={[styles.card, styles.row]}>
-                <Text style={[styles.sub, { color: colors.success, fontWeight: '700' }]}>
-                  Concluídas: {monthOccurrences.filter((o) => o.status === 'completed').length}
-                </Text>
-                <Text style={[styles.sub, { color: colors.primary, fontWeight: '700' }]}>
-                  Pendentes: {monthOccurrences.filter((o) => o.status === 'pending').length}
-                </Text>
-                <Text style={[styles.sub, { color: colors.danger, fontWeight: '700' }]}>
-                  Atrasadas: {monthOccurrences.filter((o) => o.status === 'overdue').length}
-                </Text>
+              <MonthSwitcher
+                label={formatCompetence(month)}
+                onPrevious={() => shiftMonth(-1)}
+                onNext={() => shiftMonth(1)}
+              />
+              <View
+                style={[styles.row, { justifyContent: 'flex-start', flexWrap: 'wrap', gap: 8 }]}
+              >
+                <Badge
+                  tone="success"
+                  text={`Concluídas: ${monthOccurrences.filter((o) => o.status === 'completed').length}`}
+                />
+                <Badge
+                  tone="warning"
+                  text={`Pendentes: ${monthOccurrences.filter((o) => o.status === 'pending').length}`}
+                />
+                <Badge
+                  tone="danger"
+                  text={`Atrasadas: ${monthOccurrences.filter((o) => o.status === 'overdue').length}`}
+                />
               </View>
             </>
           )}
 
-          <Text style={styles.heading}>
-            {tab === 'mine'
-              ? 'Suas tarefas pendentes'
-              : tab === 'history'
-                ? `Ocorrências de ${formatCompetence(month)}`
-                : 'Escala atual da casa'}
-          </Text>
           {displayedOccurrences.length === 0 ? (
-            <View style={styles.card}>
-              <Text style={styles.sub}>
-                {tab === 'mine'
-                  ? 'Você não tem tarefas pendentes. Parabéns!'
+            <EmptyState
+              illustration="tarefas"
+              title={tab === 'history' ? 'Nada registrado neste mês' : 'Tudo em dia por aqui'}
+              message={
+                tab === 'mine'
+                  ? 'Você não tem tarefas pendentes. Quando for sua vez, ela aparece aqui.'
                   : tab === 'history'
-                    ? 'Nenhuma ocorrência registrada neste mês.'
-                    : 'Nenhuma ocorrência pendente no momento.'}
-              </Text>
-            </View>
+                    ? 'As tarefas concluídas neste mês aparecem aqui.'
+                    : 'Nenhuma tarefa pendente na casa no momento.'
+              }
+            />
           ) : (
-            displayedOccurrences.map((occ) => {
-              const taskObj = getTaskById(occ.taskId);
-              const isMine = occ.assigneeId === user?.uid;
-              const isOverdue = occ.status === 'overdue';
-              const isCompleted = occ.status === 'completed';
-              const isHighlighted = selectedOccurrenceId === occ.id;
-
-              return (
-                <Pressable
-                  key={occ.id}
-                  onPress={() => setSelectedOccurrenceId(isHighlighted ? null : occ.id)}
-                  style={[
-                    styles.card,
-                    isOverdue && { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
-                    isHighlighted && { borderColor: colors.primary, borderWidth: 2 },
-                  ]}
-                >
-                  <View style={styles.row}>
-                    <Text style={[styles.heading, { flex: 1 }]}>{getTaskTitle(occ.taskId)}</Text>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '700',
-                        color: getStatusColor(occ.status),
-                      }}
-                    >
-                      {getStatusLabel(occ.status)}
-                    </Text>
-                  </View>
-
-                  <Text style={styles.sub}>Prazo limite: {formatDate(occ.dueDate)}</Text>
-                  <Text style={styles.sub}>
-                    Responsável:{' '}
-                    <Text style={{ fontWeight: '600', color: colors.ink }}>
-                      {getMemberName(occ.assigneeId)}
-                    </Text>
-                  </Text>
-                  {isCompleted && occ.completedAt && (
-                    <Text style={[styles.sub, { color: colors.success }]}>
-                      Concluída em {formatDateTime(occ.completedAt)} por{' '}
-                      {getMemberName(occ.completedBy || occ.assigneeId)}
-                    </Text>
-                  )}
-                  {!isCompleted && taskObj && taskObj.active && (
-                    <Text style={styles.sub}>Próximo após conclusão: {getNextPerson(taskObj)}</Text>
-                  )}
-                  <Text style={[styles.sub, { fontSize: 12, color: colors.primary }]}>
-                    {isHighlighted ? '▲ Ocultar detalhes' : '▼ Toque para ver detalhes'}
-                  </Text>
-
-                  {!isCompleted && isMine ? (
-                    <Button
-                      title={actionBusy ? 'Atualizando...' : '✓ Marcar como concluída'}
-                      disabled={actionBusy}
-                      onPress={() => void handleComplete(occ.id)}
-                    />
-                  ) : !isCompleted ? (
-                    <Text style={[styles.sub, { fontStyle: 'italic', marginTop: 4 }]}>
-                      Aguardando conclusão de {getMemberName(occ.assigneeId)}.
-                    </Text>
-                  ) : null}
-                </Pressable>
-              );
-            })
+            <Section
+              header={
+                tab === 'mine'
+                  ? 'Suas tarefas pendentes'
+                  : tab === 'history'
+                    ? `Tarefas de ${formatCompetence(month)}`
+                    : 'Escala atual da casa'
+              }
+            >
+              {displayedOccurrences.map((occ) => {
+                const isMine = occ.assigneeId === user?.uid;
+                const isCompleted = occ.status === 'completed';
+                return (
+                  <Row
+                    key={occ.id}
+                    leading={
+                      <Avatar id={occ.assigneeId} name={getMemberName(occ.assigneeId)} size={36} />
+                    }
+                    title={getTaskTitle(occ.taskId)}
+                    subtitle={`${isMine ? 'Você' : getMemberName(occ.assigneeId)} · ${
+                      isCompleted && occ.completedAt
+                        ? `concluída ${formatDateTime(occ.completedAt)}`
+                        : `até ${formatDate(occ.dueDate)}`
+                    }`}
+                    trailing={
+                      <Badge
+                        text={
+                          isMine && occ.status === 'pending'
+                            ? 'Sua vez'
+                            : getStatusLabel(occ.status)
+                        }
+                        tone={
+                          isMine && occ.status === 'pending' ? 'warning' : getStatusTone(occ.status)
+                        }
+                      />
+                    }
+                    accessibilityLabel={`${getTaskTitle(occ.taskId)}, ${getStatusLabel(occ.status)}. Ver detalhes`}
+                    onPress={() => setSelectedOccurrenceId(occ.id)}
+                  />
+                );
+              })}
+            </Section>
           )}
         </>
       )}
+      {actionSheet}
     </Page>
   );
 }

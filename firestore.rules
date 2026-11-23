@@ -183,8 +183,32 @@ service cloud.firestore {
     allow update: if signed() && member(resource.data.houseId);
     allow delete: if signed() && member(resource.data.houseId);
   }
+  // Lembretes entre moradores. Um por pessoa, item e dia (o id é determinístico).
+  // fromUserId fica nulo quando o remetente prefere não aparecer.
+  match /nudges/{id} {
+    allow get: if signed() && (resource == null || member(resource.data.houseId));
+    allow list: if signed() && resource.data.toUserId == request.auth.uid;
+    allow create: if signed() && member(request.resource.data.houseId)
+     && request.resource.data.keys().hasOnly(['id','houseId','toUserId','fromUserId','kind','refId','title','createdAt','seenAt'])
+     && request.resource.data.id == id
+     && request.resource.data.toUserId != request.auth.uid
+     && exists(/databases/$(database)/documents/memberships/$(request.resource.data.toUserId + '_' + request.resource.data.houseId))
+     && (request.resource.data.fromUserId == null || request.resource.data.fromUserId == request.auth.uid)
+     && request.resource.data.kind in ['expense','task','shopping']
+     && request.resource.data.refId is string && request.resource.data.refId.size() > 0 && request.resource.data.refId.size() <= 200
+     && id.matches('^' + request.resource.data.toUserId + '_' + request.resource.data.kind + '_.*_[0-9]{8}$')
+     && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
+     && request.resource.data.createdAt == request.time && request.resource.data.seenAt == null;
+    allow update: if signed() && resource.data.toUserId == request.auth.uid
+     && changedOnly(['seenAt']) && request.resource.data.seenAt == request.time;
+    allow delete: if signed() && resource.data.toUserId == request.auth.uid;
+  }
   match /device_tokens/{id} {
     allow read, write: if signed() && id.matches('^' + request.auth.uid + '_.*');
+    // Moradores da mesma casa podem ler o endereço de notificação um do outro,
+    // para enviar lembretes na hora. Só leitura de um documento; nunca escrita nem listagem.
+    allow get: if signed() && (resource == null
+     || member(get(/databases/$(database)/documents/user_houses/$(resource.data.userId)).data.houseId));
   }
   match /{document=**} { allow read, write: if false; }
  }

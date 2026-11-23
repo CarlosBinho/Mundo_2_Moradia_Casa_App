@@ -39,7 +39,7 @@ function ThemedApp() {
     },
   };
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer theme={navigationTheme} navigationInChildEnabled>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       <AuthProvider>
         <RootNavigator />

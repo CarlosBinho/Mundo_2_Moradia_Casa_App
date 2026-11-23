@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -13,7 +14,11 @@
       "bundleIdentifier": "com.moradia.app"
     },
     "android": {
-      "package": "com.moradia.app"
+      "package": "com.moradia.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#4A23B5"
+      }
     },
     "web": {},
     "scheme": "moradia",
