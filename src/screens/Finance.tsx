@@ -22,6 +22,7 @@ import {
 } from '@/ui/kit';
 import * as expenses from '@/services/expenseService';
 import { Expense } from '@/types/expense';
+import { HouseMember } from '@/types/house';
 import {
   formatCurrency,
   formatCompetence,
@@ -47,6 +48,8 @@ export type MainRoutes = {
   Shopping: { create?: number } | undefined;
 };
 type Props<N extends keyof MainRoutes> = NativeStackScreenProps<MainRoutes, N>;
+const activeAccount = (m: HouseMember) =>
+  m.activeAccount !== false && m.displayName !== 'Conta excluída';
 export function Accounts({ navigation }: Props<'Accounts'>) {
   const { styles } = useTheme();
   const { user } = useAuth();
@@ -479,7 +482,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
 export function ExpenseForm({ route, navigation }: Props<'Form'>) {
   const { styles, colors } = useTheme();
   const { user } = useAuth();
-  const { house, members } = useSession();
+  const { house, members: allMembers } = useSession();
   const [original, setOriginal] = useState<expenses.ExpenseDetail | null>(null),
     [loading, setLoading] = useState(!!route.params?.expenseId),
     [loadFailed, setLoadFailed] = useState(false);
@@ -488,7 +491,9 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
     [date, setDate] = useState(formatDate(new Date())),
     [recipient, setRecipient] = useState<string | null>(user!.uid),
     [amounts, setAmounts] = useState<Record<string, string>>({}),
-    [selected, setSelected] = useState<string[]>(members.map((m) => m.userId)),
+    [selected, setSelected] = useState<string[]>(
+      allMembers.filter(activeAccount).map((m) => m.userId),
+    ),
     [review, setReview] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
@@ -498,6 +503,14 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
     lock = useRef(false);
   const id = route.params?.expenseId;
   const frozen = !!original?.payments.length;
+  // Conta excluída não entra em despesa nova nem recebe. Ao editar, quem já estava na
+  // despesa continua aparecendo para a divisão não mudar sem querer.
+  const members = allMembers.filter(
+    (m) =>
+      activeAccount(m) ||
+      original?.splits.some((s) => s.memberId === m.userId) ||
+      original?.expense.recipientId === m.userId,
+  );
   useFocusEffect(
     useCallback(() => {
       if (!id) return;

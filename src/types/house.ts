@@ -5,6 +5,8 @@ export interface House {
   createdBy: string;
   createdAt: Date;
   deleteApprovals?: string[];
+  /** Número de moradores (casas criadas antes do contador não têm este campo). */
+  memberCount?: number;
 }
 
 export interface HouseMember {

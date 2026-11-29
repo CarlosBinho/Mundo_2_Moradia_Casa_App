@@ -139,6 +139,12 @@ export async function updateProfile(uid: string, data: Partial<UserProfile>) {
   if (data.displayName && auth.currentUser)
     await authProfile(auth.currentUser, { displayName: data.displayName });
 }
+// O Firebase exige login recente (cerca de 5 minutos) para excluir a conta.
+const RECENT_LOGIN_MS = 4 * 60 * 1000;
+function recentlySignedIn(u: FirebaseUser) {
+  const last = Date.parse(u.metadata?.lastSignInTime || '');
+  return Number.isFinite(last) && Date.now() - last < RECENT_LOGIN_MS;
+}
 export async function deleteAccount(uid: string, password?: string) {
   requireUser(uid);
   const currentUser = auth.currentUser!;
@@ -151,8 +157,18 @@ export async function deleteAccount(uid: string, password?: string) {
       if (!currentUser.email) throw new Error('E-mail da conta não encontrado.');
       const credential = EmailAuthProvider.credential(currentUser.email, password);
       await reauthenticateWithCredential(currentUser, credential);
+    } else if (!recentlySignedIn(currentUser)) {
+      // Pede a senha antes de mexer em qualquer dado: a pessoa sai da casa logo abaixo.
+      throw Object.assign(new Error('Requires recent login'), {
+        code: 'auth/requires-recent-login',
+      });
     }
     const previous = await getCurrentUser().catch(() => null);
+    // Sai da casa antes de excluir: libera o rodízio das tarefas e não deixa uma conta
+    // excluída na divisão das próximas despesas.
+    stage = 'firestore/houses:leaveHouse';
+    const house = await api<{ id: string } | null>('myHouse');
+    if (house) await api('leaveHouse', { houseId: house.id });
     await unlinkDeviceOnLogout(uid).catch(() => {});
     stage = 'firestore/users:anonymize';
     await api('saveProfile', { displayName: 'Conta excluída', phone: null }).catch(() => {});

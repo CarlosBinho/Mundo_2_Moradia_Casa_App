@@ -3,7 +3,6 @@ import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
   updateDoc,
   query,
   where,
@@ -402,6 +401,23 @@ export const updateTask = async (params: UpdateTaskParams): Promise<Task> => {
 
   await updateDoc(taskRef, updates);
 
+  // Quem saiu do rodízio não fica preso a uma tarefa pendente: ela passa para a vez atual.
+  if (rotationOrder !== undefined) {
+    const nextAssignee = rotationOrder[updates.currentRotationIndex as number];
+    const pending = await getDocs(
+      query(collection(db, OCCURRENCES_COLLECTION), where('taskId', '==', taskId)),
+    );
+    for (const occ of pending.docs) {
+      const o = occ.data();
+      if (
+        (o.status === 'pending' || o.status === 'overdue') &&
+        !rotationOrder.includes(o.assigneeId as string)
+      ) {
+        await updateDoc(occ.ref, { assigneeId: nextAssignee });
+      }
+    }
+  }
+
   const updatedSnap = await getDoc(taskRef);
   return docToTask(updatedSnap.data()!);
 };
@@ -607,42 +623,48 @@ export const completeOccurrence = async (
     return docToOccurrence(occData);
   }
 
-  const taskId = occData.taskId as string;
-  const taskRef = doc(db, TASKS_COLLECTION, taskId);
-  const taskSnap = await getDoc(taskRef);
-  if (!taskSnap.exists()) {
-    throw new Error('Tarefa não encontrada');
-  }
-  const taskData = { id: taskSnap.id, ...taskSnap.data() };
-
+  const taskRef = doc(db, TASKS_COLLECTION, occData.taskId as string);
   const now = new Date();
-  await updateDoc(occRef, {
-    status: 'completed',
-    completedAt: serverTimestamp(),
-    completedBy: userId,
+  let alreadyDone = false;
+
+  // Concluir, gerar a próxima e avançar o rodízio numa transação só: um toque duplo ou dois
+  // aparelhos ao mesmo tempo não criam duas próximas ocorrências nem pulam ninguém.
+  await runTransaction(db, async (tx) => {
+    const [occTx, taskTx] = await Promise.all([tx.get(occRef), tx.get(taskRef)]);
+    if (!occTx.exists()) throw new Error('Ocorrência não encontrada');
+    if (!taskTx.exists()) throw new Error('Tarefa não encontrada');
+    if (occTx.data().status === 'completed') {
+      alreadyDone = true;
+      return;
+    }
+    tx.update(occRef, {
+      status: 'completed',
+      completedAt: serverTimestamp(),
+      completedBy: userId,
+    });
+    const next = nextOccurrence({ id: taskTx.id, ...taskTx.data() }, toDate(occTx.data().dueDate));
+    if (next) {
+      tx.set(doc(db, OCCURRENCES_COLLECTION, next.data.id), next.data);
+      tx.update(taskRef, { currentRotationIndex: next.index, updatedAt: serverTimestamp() });
+    }
   });
 
-  const completedOcc: TaskOccurrence = {
+  if (alreadyDone) {
+    const fresh = await getDoc(occRef);
+    return docToOccurrence(fresh.data() ?? occData);
+  }
+  return {
     ...docToOccurrence(occData),
     status: 'completed',
     completedAt: now,
     completedBy: userId,
   };
-
-  // Gerar próxima ocorrência
-  const currentDueDate = toDate(occData.dueDate);
-  await generateNextOccurrence(taskData, currentDueDate);
-
-  return completedOcc;
 };
 
 // ============================
-// 10. Gerar próxima ocorrência (interno)
+// 10. Próxima ocorrência (interno)
 // ============================
-const generateNextOccurrence = async (
-  taskData: Record<string, unknown>,
-  currentOccurrenceDueDate: Date,
-): Promise<TaskOccurrence | null> => {
+const nextOccurrence = (taskData: Record<string, unknown>, currentOccurrenceDueDate: Date) => {
   if (!(taskData.active as boolean)) return null;
 
   const rotationOrder = (taskData.rotationOrder as string[]) || [];
@@ -650,48 +672,29 @@ const generateNextOccurrence = async (
 
   const currentIndex = (taskData.currentRotationIndex as number) || 0;
   const nextIndex = (currentIndex + 1) % rotationOrder.length;
-  const nextAssigneeId = rotationOrder[nextIndex];
   const frequency = (taskData.frequency as TaskFrequency) || 'weekly';
   const customIntervalDays =
     typeof taskData.customIntervalDays === 'number' ? taskData.customIntervalDays : null;
-
   const nextDueDate = addDays(
     currentOccurrenceDueDate,
     getFrequencyDays(frequency, customIntervalDays),
   );
 
-  const taskId = taskData.id as string;
-  const houseId = taskData.houseId as string;
-
-  const newOccRef = doc(collection(db, OCCURRENCES_COLLECTION));
-  const newOccData = {
-    id: newOccRef.id,
-    taskId,
-    houseId,
-    assigneeId: nextAssigneeId,
-    dueDate: Timestamp.fromDate(nextDueDate),
-    status: 'pending' as OccurrenceStatus,
-    completedAt: null,
-    completedBy: null,
-    createdAt: serverTimestamp(),
-  };
-
-  await setDoc(newOccRef, newOccData);
-
-  // Avançar índice do rodízio na tarefa
-  const taskRef = doc(db, TASKS_COLLECTION, taskId);
-  await updateDoc(taskRef, {
-    currentRotationIndex: nextIndex,
-    updatedAt: serverTimestamp(),
-  });
-
   return {
-    ...newOccData,
-    dueDate: nextDueDate,
-    completedAt: null,
-    completedBy: null,
-    createdAt: new Date(),
-  } as TaskOccurrence;
+    index: nextIndex,
+    data: {
+      // Id fixo por tarefa e prazo: nunca há duas "próximas" para a mesma conclusão.
+      id: `${taskData.id as string}_${nextDueDate.getTime()}`,
+      taskId: taskData.id as string,
+      houseId: taskData.houseId as string,
+      assigneeId: rotationOrder[nextIndex],
+      dueDate: Timestamp.fromDate(nextDueDate),
+      status: 'pending' as OccurrenceStatus,
+      completedAt: null,
+      completedBy: null,
+      createdAt: serverTimestamp(),
+    },
+  };
 };
 
 // ============================
