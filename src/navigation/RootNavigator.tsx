@@ -164,8 +164,8 @@ function SignedIn() {
       <NudgesProvider>
         <NotificationNavigationBridge houseId={house.id} userId={user!.uid} />
         <Stack.Navigator screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="Tabs" component={MainTabs} />
-          <Stack.Screen name="Detail" component={Detail} />
+          <Stack.Screen name="Tabs" component={MainTabs} options={{ title: 'Moradia' }} />
+          <Stack.Screen name="Detail" component={Detail} options={{ title: 'Despesa' }} />
           {/* Criar e editar despesa abrem como folha (sheet), como no iOS. */}
           {/* No Android abre como diálogo em tela cheia subindo de baixo, igual às outras folhas. */}
           <Stack.Screen
@@ -173,11 +173,15 @@ function SignedIn() {
             component={ExpenseForm}
             options={
               Platform.OS === 'ios'
-                ? { presentation: 'modal' }
-                : { presentation: 'fullScreenModal', animation: 'slide_from_bottom' }
+                ? { title: 'Nova despesa', presentation: 'modal' }
+                : {
+                    title: 'Nova despesa',
+                    presentation: 'fullScreenModal',
+                    animation: 'slide_from_bottom',
+                  }
             }
           />
-          <Stack.Screen name="House" component={HouseScreen} />
+          <Stack.Screen name="House" component={HouseScreen} options={{ title: 'Minha casa' }} />
         </Stack.Navigator>
       </NudgesProvider>
     </Session.Provider>

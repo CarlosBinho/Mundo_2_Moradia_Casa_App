@@ -218,6 +218,10 @@ export function Sheet({
 }) {
   const { styles } = useTheme();
   const ios = Platform.OS === 'ios';
+  // No navegador, um SafeAreaProvider novo dentro do Modal mede a folha antes de ela ter
+  // tamanho e calcula a margem de baixo como a altura da tela inteira: o conteúdo some e
+  // fica só o fundo (tela preta no tema escuro). Na web as margens seguras vêm do app.
+  const Insets = Platform.OS === 'web' ? React.Fragment : SafeAreaProvider;
   return (
     <Modal
       visible={visible}
@@ -228,7 +232,7 @@ export function Sheet({
       navigationBarTranslucent
       onRequestClose={bar.onClose}
     >
-      <SafeAreaProvider>
+      <Insets>
         <SafeAreaView
           style={styles.page}
           edges={ios ? ['left', 'right', 'bottom'] : ['top', 'left', 'right', 'bottom']}
@@ -244,7 +248,7 @@ export function Sheet({
             </ScrollView>
           </KeyboardAvoidingView>
         </SafeAreaView>
-      </SafeAreaProvider>
+      </Insets>
     </Modal>
   );
 }
