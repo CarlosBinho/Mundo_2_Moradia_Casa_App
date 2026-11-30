@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { showAlert } from '@/ui/alert';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -710,7 +711,7 @@ export function TasksScreen({ route }: NativeStackScreenProps<MainRoutes, 'Tasks
                           destructive: true,
                           onPress: () => {
                             setError(null);
-                            Alert.alert(
+                            showAlert(
                               `Desativar “${task.title}”?`,
                               'Ela sai das tarefas ativas e não gera novas escalas. O histórico continua salvo.',
                               [

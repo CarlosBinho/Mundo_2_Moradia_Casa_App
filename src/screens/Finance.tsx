@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { showAlert } from '@/ui/alert';
 import { useFocusEffect, usePreventRemove } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -275,7 +276,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
       }
     } catch (e) {
       // A exclusão é confirmada por alerta; a falha também volta como alerta, no mesmo lugar.
-      if (mode === 'delete') Alert.alert('Não foi possível excluir', (e as Error).message);
+      if (mode === 'delete') showAlert('Não foi possível excluir', (e as Error).message);
       else setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -286,7 +287,7 @@ export function Detail({ route, navigation }: Props<'Detail'>) {
   function confirmDelete() {
     if (!detail) return;
     request.current = newRequestId();
-    Alert.alert(
+    showAlert(
       `Excluir “${detail.expense.title}”?`,
       'Esta despesa deixará de aparecer na lista e nos totais da casa.',
       [
@@ -557,7 +558,7 @@ export function ExpenseForm({ route, navigation }: Props<'Form'>) {
       navigation.dispatch(data.action);
       return;
     }
-    Alert.alert('Descartar esta despesa?', 'O que você preencheu será perdido.', [
+    showAlert('Descartar esta despesa?', 'O que você preencheu será perdido.', [
       { text: 'Continuar editando', style: 'cancel' },
       {
         text: 'Descartar',
