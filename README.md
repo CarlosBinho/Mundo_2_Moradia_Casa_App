@@ -1,144 +1,270 @@
-# Moradia — aplicativo de moradia compartilhada
+<div align="center">
 
-Aplicativo React Native (Expo SDK 58) para organizar a rotina e as finanças de uma casa compartilhada. Contempla a **Primeira Entrega** (autenticação, grupo da casa e controle financeiro) e a **Segunda Entrega** (tarefas domésticas com rodízio, lista de compras em tempo real, notificações/lembretes e estabilização).
+# 🏠 Moradia
 
-**Versão atual: Expo SDK 58.** Use Expo Go compatível com SDK 58. Não instale o cliente antigo do SDK 52.
+**Organize a rotina e as finanças da sua casa compartilhada**
 
-## Teste online
+Despesas divididas, tarefas com rodízio, lista de compras em tempo real e lembretes, tudo em um só app.
 
-Versão web, sem instalar nada: **https://moradia-app.vercel.app**
+<p>
+  <img src="https://img.shields.io/badge/Expo-SDK%2058-6842C2?style=for-the-badge&logo=expo&logoColor=white" alt="Expo SDK 58" />
+  <img src="https://img.shields.io/badge/React%20Native-0.88-6842C2?style=for-the-badge&logo=react&logoColor=white" alt="React Native" />
+  <img src="https://img.shields.io/badge/TypeScript-strict-6842C2?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Firebase-Spark-6842C2?style=for-the-badge&logo=firebase&logoColor=white" alt="Firebase" />
+</p>
 
-Funciona no navegador do computador e do celular. No iPhone, abra no Safari e use Compartilhar › Adicionar à Tela de Início para usar como um app. Lembretes de tarefas e notificações só funcionam no app instalado (Expo Go ou versão de desenvolvimento).
+<p>
+  <a href="https://moradia-app.vercel.app"><img src="https://img.shields.io/badge/▶%20Testar%20online-moradia--app.vercel.app-FFFFFF?style=for-the-badge&labelColor=6842C2" alt="Testar online" /></a>
+</p>
 
-- [Resumo e roteiro da Segunda Entrega](docs/SEGUNDA-ENTREGA.md)
-- [O que foi implementado na Primeira Entrega](LEIA-ME-PRIMEIRA-ENTREGA.md)
-- [Guia detalhado de execução](docs/PRIMEIRA-ENTREGA.md)
-- [Contratos compartilhados e modelo de dados](docs/CONTRATOS.md)
-- [Relatório da correção para SDK 57](docs/CORRECAO-EXPO-SDK57.md)
+</div>
 
-## O que funciona no aplicativo
+---
 
-### 1. Autenticação, Perfil e Casa
-- Cadastro, login, logout, recuperação de senha e sessão persistente.
-- Edição de nome de exibição, telefone de contato e exclusão da própria conta (com reautenticação quando exigido e bloqueio caso haja pendências financeiras).
-- Criar casa, entrar por código de convite normalizado, editar nome da casa, consultar moradores, copiar código de convite e abrir conversa direta no WhatsApp dos moradores com telefone válido.
-- Sair da casa (bloqueado se houver pendências financeiras) e exclusão unânime da casa (exige concordância de todos os moradores com contas ativas).
-- Modo de aparência **Claro**, **Escuro** ou **Sistema** persistido no dispositivo.
-- Atualização manual arrastando para baixo (*pull-to-refresh*) em todas as telas principais.
+## 📱 Telas
 
-### 2. Módulo Financeiro (Despesas, Divisões e Pagamentos)
-- Registrar despesas com título livre, data e divisão igual (com distribuição determinística de centavos restantes) ou personalizada.
-- Escolher um morador recebedor ou registrar pagamento direto fora da casa.
-- Consultar detalhes, editar e excluir logicamente despesas como autor.
-- Registrar pagamentos parciais ou integrais com proteção contra duplicidade e consultar o saldo restante a pagar e a receber.
-- Consultar histórico de despesas de meses anteriores e pendências acumuladas de todos os meses.
-- O aplicativo registra pagamentos feitos fora dele; não transfere dinheiro. Após um pagamento registrado, somente título e data da despesa podem ser alterados. Valores monetários são armazenados como centavos inteiros.
+<div align="center">
 
-### 3. Tarefas Domésticas e Rodízio
-- Criar, editar e desativar tarefas domésticas preservando o histórico de ocorrências passadas.
-- Periodicidades **Diária**, **Semanal**, **Quinzenal**, **Mensal** e **Personalizada** (a cada $N$ dias).
-- Seleção de participantes e ordenação da fila do rodízio (`↑` / `↓`), removendo automaticamente da escala (e reatribuindo ocorrências pendentes) moradores que saírem da casa.
-- Marcação de conclusão pelo responsável da vez, gerando automaticamente a próxima ocorrência para o próximo morador da fila.
-- Detecção de ocorrências atrasadas, visualização de **Detalhes da Ocorrência** e **Histórico Mensal** (`‹ Mês Ano ›`) diferenciando concluídas, pendentes e atrasadas.
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/assets/tela-contas.png" width="220" alt="Tela de contas" /><br />
+      <b>Contas</b><br />
+      <sub>Pagamentos mensais e quem deve a quem</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/tela-tarefas.png" width="220" alt="Tela de tarefas" /><br />
+      <b>Tarefas</b><br />
+      <sub>Cronograma rotativo da casa</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/tela-compras.png" width="220" alt="Tela de compras" /><br />
+      <b>Compras</b><br />
+      <sub>Lista colaborativa em tempo real</sub>
+    </td>
+  </tr>
+</table>
 
-### 4. Lista de Compras Compartilhada em Tempo Real
-- Adição e edição de itens (nome, quantidade e observação opcional) com prevenção de duplicidade por `requestId` e controle de versão (`expectedVersion`).
-- Sincronização em tempo real via Firestore (`onSnapshot`) entre os moradores da casa.
-- Transição atômica e com controle de versão entre **A comprar** (`pending`), **No carrinho** (`in_cart`) e **Comprados** (`bought`).
-- **Histórico de compras por mês** baseado na data da compra (`boughtAt`), preservando o registro de compras anteriores mesmo quando o item volta para a lista ativa.
-- **Integração com Despesas:** atalho direto para finalizar o carrinho ou selecionar itens comprados e abrir o formulário de nova despesa já pré-preenchido.
+<sub>🧪 Os nomes e perfis nas telas (Sofia, João, Lucas e Ana) são **fictícios**, usados apenas para ilustração.</sub>
 
-### 5. Notificações e Lembretes de Tarefas
-- Registro e atualização do token do dispositivo (`device_tokens`) com validação de formato e desvínculo automático no `logout` / exclusão de conta.
-- Preferência de lembretes ativável/desativável pelo usuário na tela de Tarefas, tratando permissão negada pelo sistema sem bloquear o uso do aplicativo.
-- Agendamento e reavaliação de lembretes sem duplicidade apenas para o responsável da ocorrência pendente, abrindo os detalhes da ocorrência ao tocar na notificação.
-- **Lembretes entre moradores:** qualquer morador pode lembrar outro de uma conta, tarefa ou compra, com ou sem o próprio nome (um por pessoa, item e dia). Veja [Lembretes e notificações](docs/LEMBRETES-E-NOTIFICACOES.md).
+</div>
 
-### 6. Regras de segurança (sem Cloud Functions)
-- Excluir a casa exige o voto de todos os moradores, conferido pelas regras com o contador `memberCount` da casa (entrar soma 1, sair tira 1). Cada pessoa só coloca ou tira o próprio voto.
-- Casas criadas antes do contador continuam com a regra anterior até alguém preencher `memberCount` (o número de vínculos em `memberships`) pelo Console do Firestore.
-- Tarefas, ocorrências e itens de compra não mudam de casa nem de autor. Só o responsável conclui a tarefa, e a conclusão gera a próxima ocorrência numa transação só.
-- Ao excluir a conta, a pessoa sai da casa e do rodízio antes. Contas excluídas antigas não entram em despesas novas.
+---
 
-## Tecnologias
+## 🌐 Teste online
 
-| Componente | Versão / uso |
-|---|---|
-| Expo | SDK 58 — pacote ~58.0.0 |
-| React / React DOM | 19.3.0 |
-| React Native | 0.88.1 |
-| TypeScript | 6.0.3, modo estrito |
-| Firebase | 12.19.0 — Auth e Firestore no cliente |
-| Notificações | `expo-notifications` + controle em `device_tokens` |
-| Segurança | Regras do Firestore (`firestore.rules`) e transações; plano Spark, sem Functions |
-| Navegação | React Navigation 7 |
-| Testes | Jest 30, jest-expo 58 e Testing Library 13 |
+Versão web, sem instalar nada: **[moradia-app.vercel.app](https://moradia-app.vercel.app)**
 
-O lockfile fixa a instalação verificada. Use `npm ci`; não use `--force` ou `--legacy-peer-deps` para contornar conflitos.
+Funciona no navegador do computador e do celular. No iPhone, abra no Safari e use *Compartilhar › Adicionar à Tela de Início* para usar como app.
 
-## Firebase compartilhado — configuração da equipe
+> ⚠️ Lembretes de tarefas e notificações só funcionam no app instalado (Expo Go ou versão de desenvolvimento), não na versão web.
 
-O app usa **Firebase real** por padrão (`EXPO_PUBLIC_USE_EMULATORS=false`). Todos os integrantes devem preencher seu `.env` com a mesma configuração Web do projeto existente. O `.env` continua ignorado pelo Git.
+---
 
-No Console do Firebase: engrenagem → Configurações do projeto → Seus apps → app Web → Configuração do SDK → Config. Copie `apiKey`, `authDomain`, `projectId` e `appId` para as variáveis correspondentes do `.env.example`. Não use valores de exemplo nem chaves de administrador.
+## ✨ Funcionalidades
 
-Cada integrante precisa de Node 22 e deve executar `npm ci`, copiar `.env.example` para `.env`, preencher os quatro valores e iniciar `npx expo start -c --go`. Abra o QR Code no Expo Go SDK 58. Para navegador, use `npm run web`. **Não é necessário Java, iniciar emuladores ou informar IP do Firebase.**
+<table>
+  <tr>
+    <td width="50%" valign="top">
 
-As regras testadas estão em `firestore.rules`. Antes de usar, confira Authentication com E-mail/senha ativo, banco Firestore `(default)` e as regras atuais do repositório publicadas no projeto da equipe. Casas, gastos, divisão, pagamentos, tarefas, compras e tokens de dispositivos usam o Firestore diretamente, sem Cloud Functions e sem ativar Blaze.
+### 💰 Finanças
+- Despesas com divisão **igual** ou **personalizada**
+- Centavos restantes distribuídos de forma determinística
+- Pagamentos parciais ou integrais, com proteção contra duplicidade
+- Saldos a pagar e a receber, com histórico de meses anteriores
 
-## Testes e estado da verificação
+> O app registra pagamentos feitos fora dele. Ele não transfere dinheiro.
+
+</td>
+    <td width="50%" valign="top">
+
+### 🧹 Tarefas e rodízio
+- Periodicidades: **diária, semanal, quinzenal, mensal** e personalizada
+- Fila de rodízio ordenável
+- Próxima ocorrência criada automaticamente ao concluir
+- Detecção de atrasos e histórico mensal
+
+</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+
+### 🛒 Lista de compras
+- Itens com nome, quantidade e observação
+- Sincronização **em tempo real** entre os moradores
+- Estados: *a comprar*, *no carrinho* e *comprado*
+- Atalho para lançar uma despesa com os itens comprados
+
+</td>
+    <td width="50%" valign="top">
+
+### 🔔 Notificações
+- Lembretes para o responsável pela ocorrência pendente
+- Qualquer morador pode lembrar outro de uma conta, tarefa ou compra
+- Preferência ativável e desativável, sem bloquear o app se a permissão for negada
+
+</td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+
+### 🏡 Conta e casa
+Cadastro, login, recuperação de senha, sessão persistente, criação de casa por **código de convite**, saída da casa e exclusão por **votação unânime**. Tema **claro**, **escuro** ou automático.
+
+</td>
+  </tr>
+</table>
+
+---
+
+## 🎨 Identidade visual
+
+O app usa uma paleta limpa e neutra, com roxo como cor de destaque.
+
+<div align="center">
+
+<img src="https://img.shields.io/badge/Fundo%2060%25-%23FDFCFB-FDFCFB?style=for-the-badge" alt="Fundo #FDFCFB" />
+<img src="https://img.shields.io/badge/Superfícies%2030%25-%23FFFFFF-FFFFFF?style=for-the-badge" alt="Superfícies #FFFFFF" />
+<img src="https://img.shields.io/badge/Acento%20Primário%2010%25-%236842C2-6842C2?style=for-the-badge" alt="Acento #6842C2" />
+
+</div>
+
+---
+
+## 🛠️ Tecnologias
+
+<div align="center">
+
+| Camada | Tecnologia |
+|:---:|:---|
+| 📱 Interface | Expo SDK 58 · React Native 0.88 · React 19 |
+| 🧭 Navegação | React Navigation 7 |
+| 🔥 Backend | Firebase 12 (Auth + Firestore), sem Cloud Functions |
+| 🔔 Notificações | expo-notifications |
+| ✅ Qualidade | TypeScript estrito · ESLint · Jest 30 · Testing Library |
+
+</div>
+
+---
+
+## 🚀 Como executar
+
+**Pré-requisitos:** Node.js 22 e Expo Go compatível com SDK 58 (ou um navegador para a versão web).
 
 ```sh
-npx expo-doctor
-npm run typecheck
-npm run lint
-npm test -- --runInBand
-npm run test:backend
-npm run test:integration
+# 1. Instale as dependências a partir do lockfile
+npm ci
+
+# 2. Crie o arquivo de ambiente
+cp .env.example .env        # preencha com a configuração Web do Firebase da equipe
+
+# 3. Inicie o projeto
+npx expo start -c --go      # celular, pelo Expo Go
+npm run web                 # navegador
 ```
 
-`test:integration` usa Firestore isolado na porta 8085 e identidades simuladas no projeto `demo-moradia-spark-check`, sem criar contas no Firebase real. Java 21 é necessário somente para esse teste (o que vem com o Android Studio serve: aponte `JAVA_HOME` para a pasta `jbr` dele). A execução normal do app não requer Java.
+> 💡 **Não é necessário Java nem emuladores** para executar o app. Evite `--force` ou `--legacy-peer-deps`.
 
-Estado atual da validação automatizada:
-- **TypeScript (`tsc --noEmit`) e ESLint (`npm run lint`) aprovados sem erros.**
-- **14 suítes e 106 testes unitários do aplicativo aprovados** (cobrindo entrada/navegação, autenticação/exclusão de conta, cálculos financeiros, tarefas/rodízio/histórico mensal, compras/edição/histórico/idempotência, lembretes entre moradores, notificações e configuração de host).
-- **18 testes de integração das regras aprovados** (`npm run test:integration`), incluindo saída da casa com despesas, votação unânime para excluir a casa e as regras de tarefas e compras.
+<details>
+<summary><b>🔥 Configuração do Firebase</b></summary>
 
-## Firebase local e publicação
+1. No Console do Firebase, vá em **Configurações do projeto › Seus apps › app Web › Configuração do SDK**.
+2. Copie `apiKey`, `authDomain`, `projectId` e `appId` para o `.env`.
+3. Confirme que o **E-mail/senha** está ativo no Authentication e que o Firestore `(default)` existe.
+4. Publique as regras:
 
-O modo local cria registros nos emuladores; eles podem desaparecer quando os serviços forem encerrados. Não há envio de e-mail real na recuperação de senha local: o link aparece no terminal do emulador.
+```sh
+npx firebase deploy --project moradia-e8d24 --only firestore:rules
+```
 
-O aplicativo está adaptado ao projeto real `moradia-e8d24` no plano gratuito Spark. Não usa Cloud Functions. O responsável publica as regras com `npx firebase deploy --project moradia-e8d24 --only firestore:rules` (ou colando o conteúdo de `firestore.rules` diretamente na aba Regras do Console do Firestore). Consulte [a adaptação para Spark](docs/FIREBASE-SPARK.md).
+Detalhes em [Adaptação para Spark](docs/FIREBASE-SPARK.md).
 
-## Estrutura
+</details>
+
+<details>
+<summary><b>🧪 Testes</b></summary>
+
+```sh
+npx expo-doctor            # diagnóstico do projeto
+npm run typecheck          # TypeScript
+npm run lint               # ESLint
+npm test -- --runInBand    # testes unitários
+npm run test:integration   # regras do Firestore em emulador local
+```
+
+O teste de integração exige **Java 21**. O JDK que vem com o Android Studio serve: aponte `JAVA_HOME` para a pasta `jbr` dele.
+
+**Estado atual:** ✅ TypeScript e ESLint sem erros · ✅ 14 suítes e 106 testes unitários · ✅ 18 testes de integração das regras
+
+</details>
+
+---
+
+## 📂 Estrutura
 
 ```text
-App.tsx                  Entrada do aplicativo e provedor de tema/autenticação
-src/screens/             Telas (Entry, Home, Finance, Tasks, Shopping, Session)
-src/services/            Serviços de autenticação, casa, finanças, tarefas, compras e notificações
-src/contexts/            Contextos de autenticação, casa, despesas, tarefas e tema
-src/config/              Firebase e persistência da sessão
-src/ui/                  Componentes visuais compartilhados e paleta de temas (claro/escuro)
-src/types/ e src/utils/  Tipos, valores, datas, divisões e testes unitários
-functions/               Implementação anterior, preservada como referência (não utilizada)
-integration/             Testes com serviços Firebase locais
-docs/                    Guias, contratos e roteiros de revisão
-firestore.rules          Regras de segurança do Firestore
-firebase.json            Configuração dos serviços e emuladores
+App.tsx           Entrada do app, com provedores de tema e autenticação
+src/screens/      Telas: Entry, Home, Finance, Tasks, Shopping, Session
+src/services/     Autenticação, casa, finanças, tarefas, compras e notificações
+src/contexts/     Estado global: autenticação, casa, despesas, tarefas e tema
+src/ui/           Componentes compartilhados e paleta (claro/escuro)
+integration/      Testes com serviços Firebase locais
+docs/             Guias, contratos e roteiros
+firestore.rules   Regras de segurança do Firestore
 ```
 
-## Equipe
+---
 
-| Responsável | Área |
+## 📚 Documentação
+
+| Documento | Conteúdo |
 |---|---|
-| Emanuel Henrique (Pessoa 1) | Estrutura, Grupo da Casa, Tarefas e Rodízio |
-| Luiz Eduardo (Pessoa 2) | Interface mobile e integração visual |
-| Maria Luiza (Pessoa 3) | Autenticação, financeiro, compras e notificações |
-| Carlos Jonathan (Pessoa 4) | Testes, revisão e validação |
+| [Segunda Entrega](docs/SEGUNDA-ENTREGA.md) | Resumo e roteiro da entrega final |
+| [Primeira Entrega](LEIA-ME-PRIMEIRA-ENTREGA.md) | O que foi implementado primeiro |
+| [Guia de execução](docs/PRIMEIRA-ENTREGA.md) | Passo a passo detalhado |
+| [Contratos e modelo de dados](docs/CONTRATOS.md) | Estrutura das coleções |
+| [Lembretes e notificações](docs/LEMBRETES-E-NOTIFICACOES.md) | Como os lembretes funcionam |
+| [Correção SDK 57](docs/CORRECAO-EXPO-SDK57.md) | Histórico de migração |
+| [Repositório do projeto](https://github.com/CarlosBinho/Mundo_2_Moradia_Casa_App) | Código fonte da equipe |
+| [Protótipo no Figma](https://www.figma.com/design/5Ny1pUWbwpPkQQkO9S4OgT/Mundo-2) | Design original |
 
-## Referências
+---
 
-- [Protótipo Figma](https://www.figma.com/design/5Ny1pUWbwpPkQQkO9S4OgT/Mundo-2)
-- [Expo](https://docs.expo.dev)
-- [Firebase](https://firebase.google.com/docs)
-- [React Navigation](https://reactnavigation.org)
+## 👥 Equipe
+
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <a href="https://github.com/EmanuelCoder-builder"><img src="https://github.com/EmanuelCoder-builder.png?size=200" width="100" style="border-radius:50%" alt="Emanuel Henrique" /></a><br />
+      <b>Emanuel Henrique</b><br />
+      <sub>Estrutura, grupo da casa, tarefas e rodízio</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://github.com/LuizDev-make"><img src="https://github.com/LuizDev-make.png?size=200" width="100" style="border-radius:50%" alt="Luiz Eduardo" /></a><br />
+      <b>Luiz Eduardo</b><br />
+      <sub>Interface mobile e integração visual</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://github.com/malucor"><img src="https://github.com/malucor.png?size=200" width="100" style="border-radius:50%" alt="Maria Luiza" /></a><br />
+      <b>Maria Luiza</b><br />
+      <sub>Autenticação, financeiro, compras e notificações</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="https://github.com/CarlosBinho"><img src="https://github.com/CarlosBinho.png?size=200" width="100" style="border-radius:50%" alt="Carlos Jonathan" /></a><br />
+      <b>Carlos Jonathan</b><br />
+      <sub>Testes, revisão e validação</sub>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+---
+
+<div align="center">
+
+Feito com 💜 por estudantes de **Sistemas de Informação**
+
+</div>
