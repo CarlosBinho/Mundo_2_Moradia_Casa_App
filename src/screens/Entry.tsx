@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { showAlert } from '@/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, ErrorText, Field, IconTile, Page, Row, Section, useTheme } from '@/ui/kit';
 import { AppMark } from '@/ui/AppMark';
@@ -228,7 +229,7 @@ export function HouseEntry({ onReady }: { onReady: () => Promise<void> }) {
                     ? undefined
                     : () => {
                         setError(null);
-                        Alert.alert(
+                        showAlert(
                           'Excluir sua conta?',
                           'Esta ação é permanente. Seu acesso ao aplicativo será removido.',
                           [

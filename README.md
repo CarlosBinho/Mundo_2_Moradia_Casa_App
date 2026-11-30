@@ -4,6 +4,12 @@ Aplicativo React Native (Expo SDK 58) para organizar a rotina e as finanças de 
 
 **Versão atual: Expo SDK 58.** Use Expo Go compatível com SDK 58. Não instale o cliente antigo do SDK 52.
 
+## Teste online
+
+Versão web, sem instalar nada: **https://moradia-app.vercel.app**
+
+Funciona no navegador do computador e do celular. No iPhone, abra no Safari e use Compartilhar › Adicionar à Tela de Início para usar como um app. Lembretes de tarefas e notificações só funcionam no app instalado (Expo Go ou versão de desenvolvimento).
+
 - [Resumo e roteiro da Segunda Entrega](docs/SEGUNDA-ENTREGA.md)
 - [O que foi implementado na Primeira Entrega](LEIA-ME-PRIMEIRA-ENTREGA.md)
 - [Guia detalhado de execução](docs/PRIMEIRA-ENTREGA.md)

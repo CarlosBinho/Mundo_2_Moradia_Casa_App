@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { showAlert } from '@/ui/alert';
 import * as Clipboard from 'expo-clipboard';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
@@ -361,7 +362,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
         ? `Falta te pagarem ${formatCurrency(balance.totalReceivable || 0)}.`
         : null,
     ].filter(Boolean);
-    Alert.alert(title, `Acerte as pendências da casa antes. ${lines.join(' ')}`, [
+    showAlert(title, `Acerte as pendências da casa antes. ${lines.join(' ')}`, [
       { text: 'Agora não', style: 'cancel' },
       { text: 'Ver contas', onPress: () => navigation.navigate('Accounts') },
     ]);
@@ -608,7 +609,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                     blockedByPendencies('Você ainda não pode sair da casa');
                     return;
                   }
-                  Alert.alert(
+                  showAlert(
                     `Sair de ${house.name}?`,
                     'A casa e os registros continuam salvos para os outros moradores. Sua conta continua ativa para entrar em outra casa ou criar uma nova.',
                     [
@@ -632,7 +633,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                 ? undefined
                 : () => {
                     setError(null);
-                    Alert.alert(
+                    showAlert(
                       `Excluir ${house.name}?`,
                       'A exclusão é definitiva e só acontece quando todos os moradores com conta ativa concordarem. Seu voto fica registrado.',
                       [
@@ -712,7 +713,7 @@ export function HouseScreen({ navigation }: NativeStackScreenProps<MainRoutes, '
                       blockedByPendencies('Você ainda não pode excluir sua conta');
                       return;
                     }
-                    Alert.alert(
+                    showAlert(
                       'Excluir sua conta?',
                       'Esta ação é permanente. Seu acesso ao aplicativo e seu contato serão removidos.',
                       [

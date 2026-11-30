@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import { showAlert } from '@/ui/alert';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSession } from './Session';
@@ -92,9 +93,9 @@ export function useNudgeSender() {
       } catch (e) {
         if (e instanceof nudgeService.AlreadyNudgedError) {
           setSent((s) => ({ ...s, [key(target.refId, to.userId)]: true }));
-          Alert.alert('Lembrete já enviado', `${first} já recebeu um lembrete sobre isso hoje.`);
+          showAlert('Lembrete já enviado', `${first} já recebeu um lembrete sobre isso hoje.`);
         } else {
-          Alert.alert('Não foi possível enviar', (e as Error).message);
+          showAlert('Não foi possível enviar', (e as Error).message);
         }
       }
     },
@@ -104,7 +105,7 @@ export function useNudgeSender() {
   const ask = useCallback(
     (target: NudgeTarget, to: HouseMember) => {
       const first = to.displayName.split(' ')[0];
-      Alert.alert(
+      showAlert(
         `Lembrar ${first}?`,
         `${first} recebe um aviso sobre “${target.title}”. Você escolhe se seu nome aparece.`,
         [
