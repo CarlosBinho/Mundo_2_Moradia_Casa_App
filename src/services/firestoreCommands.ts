@@ -9,6 +9,7 @@ import {
   where,
   runTransaction,
   serverTimestamp,
+  increment,
   Timestamp,
   DocumentData,
 } from 'firebase/firestore';
@@ -243,10 +244,25 @@ export async function firestoreCommand(
     await runTransaction(db, async (tx) => {
       const lockRef = ref('user_houses', userId);
       const memberRef = ref('memberships', `${userId}_${houseId}`);
-      const [lockSnap, memberSnap] = await Promise.all([tx.get(lockRef), tx.get(memberRef)]);
+      const houseRef = ref('houses', houseId);
+      const [lockSnap, memberSnap, houseSnap] = await Promise.all([
+        tx.get(lockRef),
+        tx.get(memberRef),
+        tx.get(houseRef),
+      ]);
       ensure(lockSnap.exists() || memberSnap.exists(), 'Você não pertence a esta casa.');
       if (lockSnap.exists()) tx.delete(lockRef);
       if (memberSnap.exists()) tx.delete(memberRef);
+      // Casas com contador: quem sai tira 1 e retira o próprio voto de exclusão.
+      const h = houseSnap.exists() ? houseSnap.data() : null;
+      if (memberSnap.exists() && h && typeof h.memberCount === 'number') {
+        tx.update(houseRef, {
+          memberCount: h.memberCount - 1,
+          ...(Array.isArray(h.deleteApprovals)
+            ? { deleteApprovals: h.deleteApprovals.filter((id: unknown) => id !== userId) }
+            : {}),
+        });
+      }
     });
     return null;
   }
@@ -276,19 +292,23 @@ export async function firestoreCommand(
     const currentApprovals: string[] = Array.isArray(houseData.deleteApprovals)
       ? houseData.deleteApprovals.filter((id: unknown): id is string => typeof id === 'string')
       : [];
+    // As regras só deixam cada morador colocar ou tirar o próprio voto.
     const nextApprovals = approve
-      ? Array.from(new Set([...currentApprovals, userId])).filter((id) =>
-          activeMemberIds.includes(id),
-        )
-      : currentApprovals.filter((id) => id !== userId && activeMemberIds.includes(id));
+      ? Array.from(new Set([...currentApprovals, userId]))
+      : currentApprovals.filter((id) => id !== userId);
+    const changed =
+      nextApprovals.length !== currentApprovals.length ||
+      nextApprovals.some((id, i) => id !== currentApprovals[i]);
+    if (changed) await updateDoc(houseRef, { deleteApprovals: nextApprovals });
 
+    // Casas com contador: todos os moradores votaram. Casas antigas: todos com conta ativa.
     const allAgreed =
       approve &&
-      activeMemberIds.length > 0 &&
-      activeMemberIds.every((id) => nextApprovals.includes(id));
+      (typeof houseData.memberCount === 'number'
+        ? nextApprovals.length >= houseData.memberCount
+        : activeMemberIds.length > 0 && activeMemberIds.every((id) => nextApprovals.includes(id)));
 
     if (!allAgreed) {
-      await updateDoc(houseRef, { deleteApprovals: nextApprovals });
       return { deleted: false, deleteApprovals: nextApprovals };
     }
 
@@ -410,8 +430,16 @@ export async function firestoreCommand(
           inviteCode: code,
           createdBy: userId,
           createdAt: serverTimestamp(),
+          memberCount: 1,
         });
-        tx.set(ref('house_invites', code), { houseId: target, createdAt: serverTimestamp() });
+        tx.set(ref('house_invites', code), {
+          houseId: target,
+          createdAt: serverTimestamp(),
+          counted: true,
+        });
+      } else if (invitation.data()!.counted === true) {
+        // Casa com contador de moradores: quem entra soma 1 (exigido pelas regras).
+        tx.update(ref('houses', target), { memberCount: increment(1) });
       }
       tx.set(ref('user_houses', userId), { houseId: target });
       tx.set(ref('memberships', `${userId}_${target}`), {

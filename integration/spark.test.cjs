@@ -5,7 +5,16 @@ const path = require('node:path');
 const Module = require('node:module');
 const crypto = require('node:crypto');
 const { initializeTestEnvironment, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, getDoc, updateDoc, serverTimestamp } = require('firebase/firestore');
+const {
+  doc,
+  setDoc,
+  getDoc,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
+  serverTimestamp,
+  Timestamp,
+} = require('firebase/firestore');
 const babel = require('@babel/core');
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIRESTORE_EMULATOR_HOST.endsWith(':8085'))
   throw new Error('Use somente o emulador isolado na porta 8085.');
@@ -281,4 +290,161 @@ test('Firestore gratuito: fluxo completo e proteção contra adulteração', asy
       await assertFails(updateDoc(doc(b.db, 'users', 'ana'), { displayName: 'Falso' }));
     },
   );
+});
+test('Casa: contador de moradores, saída, votação e regras de tarefas e compras', async (t) => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (const uid of ['lia', 'leo', 'lu'])
+      await setDoc(doc(ctx.firestore(), 'users', uid), {
+        uid,
+        email: uid + '@example.test',
+        displayName: uid,
+        phone: null,
+        createdAt: serverTimestamp(),
+      });
+  });
+  const lia = client('lia'),
+    leo = client('leo'),
+    lu = client('lu');
+  let houseId;
+  await t.test('contador acompanha quem entra', async () => {
+    const house = await lia.run('createHouse', { name: 'Casa 2', requestId: 'h2' });
+    houseId = house.id;
+    assert.equal(house.memberCount, 1);
+    await leo.run('joinHouse', { code: house.inviteCode, requestId: 'j' });
+    await lu.run('joinHouse', { code: house.inviteCode, requestId: 'j' });
+    assert.equal((await lia.run('house', { houseId })).memberCount, 3);
+  });
+  await t.test('sai da casa com despesas registradas; pendência bloqueia', async () => {
+    await lia.run('createExpense', {
+      houseId,
+      title: 'Luz',
+      totalCents: 3000,
+      dateKey: '2026-10-05',
+      recipientId: 'lia',
+      splits: [
+        { memberId: 'lia', amountCents: 0 },
+        { memberId: 'leo', amountCents: 3000 },
+      ],
+      requestId: 'luz',
+    });
+    await assert.rejects(leo.run('leaveHouse', { houseId }), /pendentes a pagar/);
+    await lu.run('checkNoPendingFinancials');
+    await lu.run('leaveHouse', { houseId });
+    assert.equal(await lu.run('myHouse'), null);
+    assert.equal((await lia.run('house', { houseId })).memberCount, 2);
+    assert.equal((await lia.run('members', { houseId })).length, 2);
+  });
+  await t.test('tarefa e compra não mudam de casa; só o responsável conclui', async () => {
+    await setDoc(doc(lia.db, 'tasks', 't1'), {
+      id: 't1',
+      houseId,
+      createdBy: 'lia',
+      title: 'Lixo',
+      description: null,
+      frequency: 'weekly',
+      customIntervalDays: null,
+      rotationOrder: ['lia', 'leo'],
+      currentRotationIndex: 0,
+      active: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(lia.db, 'task_occurrences', 'o1'), {
+      id: 'o1',
+      taskId: 't1',
+      houseId,
+      assigneeId: 'lia',
+      dueDate: Timestamp.fromDate(new Date(Date.now() + 86400000)),
+      status: 'pending',
+      completedAt: null,
+      completedBy: null,
+      createdAt: serverTimestamp(),
+    });
+    const occByLeo = doc(leo.db, 'task_occurrences', 'o1');
+    await assertFails(
+      updateDoc(occByLeo, { status: 'completed', completedAt: serverTimestamp(), completedBy: 'leo' }),
+    );
+    await assertFails(updateDoc(occByLeo, { status: 'overdue' }));
+    await assertFails(updateDoc(occByLeo, { assigneeId: 'lu' }));
+    await assertFails(updateDoc(doc(leo.db, 'tasks', 't1'), { houseId: 'outra' }));
+    await updateDoc(doc(lia.db, 'task_occurrences', 'o1'), {
+      status: 'completed',
+      completedAt: serverTimestamp(),
+      completedBy: 'lia',
+    });
+    // Mesmas gravações da conclusão em transação do app: conclui, cria a próxima e avança.
+    const due = new Date(Date.now() + 2 * 86400000);
+    await setDoc(doc(lia.db, 'task_occurrences', 'o2'), {
+      id: 'o2',
+      taskId: 't1',
+      houseId,
+      assigneeId: 'leo',
+      dueDate: Timestamp.fromDate(due),
+      status: 'pending',
+      completedAt: null,
+      completedBy: null,
+      createdAt: serverTimestamp(),
+    });
+    const nextId = `t1_${due.getTime() + 7 * 86400000}`;
+    const batch = writeBatch(leo.db);
+    batch.update(doc(leo.db, 'task_occurrences', 'o2'), {
+      status: 'completed',
+      completedAt: serverTimestamp(),
+      completedBy: 'leo',
+    });
+    batch.set(doc(leo.db, 'task_occurrences', nextId), {
+      id: nextId,
+      taskId: 't1',
+      houseId,
+      assigneeId: 'lia',
+      dueDate: Timestamp.fromDate(new Date(due.getTime() + 7 * 86400000)),
+      status: 'pending',
+      completedAt: null,
+      completedBy: null,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(leo.db, 'tasks', 't1'), {
+      currentRotationIndex: 0,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    // Editar o rodízio passa a pendente de quem saiu dele para a vez atual.
+    await updateDoc(doc(lia.db, 'tasks', 't1'), {
+      rotationOrder: ['leo'],
+      currentRotationIndex: 0,
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(doc(lia.db, 'task_occurrences', nextId), { assigneeId: 'leo' });
+    await setDoc(doc(leo.db, 'shopping_items', 's1'), {
+      id: 's1',
+      houseId,
+      name: 'Arroz',
+      quantity: 1,
+      notes: null,
+      status: 'pending',
+      addedBy: 'leo',
+      addedAt: serverTimestamp(),
+      lastChangedBy: 'leo',
+      lastChangedAt: serverTimestamp(),
+      boughtAt: null,
+      lastBoughtAt: null,
+      lastBoughtBy: null,
+      purchaseHistory: [],
+      version: 1,
+    });
+    await assertFails(
+      updateDoc(doc(lia.db, 'shopping_items', 's1'), { houseId: 'outra', lastChangedBy: 'lia' }),
+    );
+    await updateDoc(doc(lia.db, 'shopping_items', 's1'), { status: 'in_cart', lastChangedBy: 'lia' });
+  });
+  await t.test('excluir a casa exige o voto de todos', async () => {
+    const houseByLeo = doc(leo.db, 'houses', houseId);
+    await assertFails(deleteDoc(houseByLeo));
+    await assertFails(updateDoc(houseByLeo, { deleteApprovals: ['lia', 'leo'] }));
+    assert.equal((await leo.run('voteDeleteHouse', { houseId })).deleted, false);
+    await assertFails(deleteDoc(houseByLeo));
+    assert.equal((await lia.run('voteDeleteHouse', { houseId })).deleted, true);
+    assert.equal(await leo.run('myHouse'), null);
+    assert.equal(await lia.run('myHouse'), null);
+  });
 });

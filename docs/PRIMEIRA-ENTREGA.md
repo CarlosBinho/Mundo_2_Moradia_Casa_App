@@ -14,7 +14,7 @@ Tarefas, compras e push são da segunda entrega. O código pré-existente de tar
 
 ## Ambiente
 
-Usar Node 22 LTS, npm e Java 21. O projeto foi migrado para Expo SDK 57; um Expo Go incompatível com esse SDK não executará o app. Use um cliente compatível ou uma development build. O pacote web permite testar a interface no navegador, mas não substitui a verificação em celular.
+Usar Node 22 LTS, npm e Java 21. O projeto está no Expo SDK 58; um Expo Go incompatível com esse SDK não executará o app. Use um cliente compatível ou uma development build. O pacote web permite testar a interface no navegador, mas não substitui a verificação em celular.
 
 Na raiz:
 

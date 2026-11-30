@@ -80,7 +80,37 @@ test('exclui conta anonimizando perfil e reautenticando quando senha é informad
   expect(deleteUser).toHaveBeenCalledWith(auth.currentUser);
 });
 
+test('sem login recente pede a senha antes de mexer em qualquer dado', async () => {
+  const current = auth.currentUser as unknown as { metadata?: { lastSignInTime?: string } };
+  current.metadata = { lastSignInTime: new Date(Date.now() - 60 * 60 * 1000).toUTCString() };
+  jest.mocked(api).mockResolvedValue(null);
+  await expect(deleteAccount('existing-user')).rejects.toMatchObject({
+    code: 'auth/requires-recent-login',
+  });
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(api).toHaveBeenCalledWith('checkNoPendingFinancials');
+  expect(deleteUser).not.toHaveBeenCalled();
+  delete current.metadata;
+});
+
+test('sai da casa antes de anonimizar e excluir a conta', async () => {
+  jest.mocked(getDoc).mockResolvedValue({
+    exists: () => true,
+    data: () => ({ displayName: 'Ana', phone: null, createdAt: new Date() }),
+  } as never);
+  jest.mocked(api).mockImplementation((async (op: string) =>
+    op === 'myHouse' ? { id: 'casa-1' } : null) as never);
+  jest.mocked(deleteUser).mockResolvedValue(undefined);
+  await deleteAccount('existing-user', 'minha-senha');
+  const ops = jest.mocked(api).mock.calls.map((c) => c[0]);
+  expect(api).toHaveBeenCalledWith('leaveHouse', { houseId: 'casa-1' });
+  expect(ops.indexOf('leaveHouse')).toBeLessThan(ops.indexOf('saveProfile'));
+  expect(deleteUser).toHaveBeenCalled();
+});
+
 test('restaura perfil se exclusão exigir login recente', async () => {
+  const current = auth.currentUser as unknown as { metadata?: { lastSignInTime?: string } };
+  current.metadata = { lastSignInTime: new Date().toUTCString() };
   jest.mocked(getDoc).mockResolvedValue({
     exists: () => true,
     data: () => ({ displayName: 'Ana', phone: '11999999999', createdAt: new Date() }),
@@ -98,6 +128,7 @@ test('restaura perfil se exclusão exigir login recente', async () => {
     displayName: 'Ana',
     phone: '11999999999',
   });
+  delete current.metadata;
 });
 
 test('bloqueia exclusão da conta quando há pendências financeiras na casa', async () => {

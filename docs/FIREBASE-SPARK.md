@@ -6,7 +6,7 @@ O aplicativo usa Firebase Authentication e Firestore diretamente no projeto `mor
 
 1. Instalar Node 22 LTS e executar `npm ci` na pasta do app.
 2. Copiar `.env.example` para `.env` e preencher API_KEY, AUTH_DOMAIN, PROJECT_ID e APP_ID com a configuração Web do mesmo projeto Firebase. Manter `EXPO_PUBLIC_USE_EMULATORS=false`.
-3. Executar `npx expo start -c --go` e abrir o novo QR Code no Expo Go SDK 57. Para navegador, `npm run web`.
+3. Executar `npx expo start -c --go` e abrir o novo QR Code no Expo Go SDK 58. Para navegador, `npm run web`.
 
 O `.env` é ignorado pelo Git. Não precisa instalar dependências de `functions`, Java, nem iniciar emuladores para usar o app. Authentication deve ter E-mail/senha ativado. Use contas do Firebase real; contas de antigos emuladores não são migradas automaticamente.
 

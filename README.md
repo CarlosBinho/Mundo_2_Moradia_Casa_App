@@ -46,6 +46,13 @@ Aplicativo React Native (Expo SDK 58) para organizar a rotina e as finanças de 
 - Registro e atualização do token do dispositivo (`device_tokens`) com validação de formato e desvínculo automático no `logout` / exclusão de conta.
 - Preferência de lembretes ativável/desativável pelo usuário na tela de Tarefas, tratando permissão negada pelo sistema sem bloquear o uso do aplicativo.
 - Agendamento e reavaliação de lembretes sem duplicidade apenas para o responsável da ocorrência pendente, abrindo os detalhes da ocorrência ao tocar na notificação.
+- **Lembretes entre moradores:** qualquer morador pode lembrar outro de uma conta, tarefa ou compra, com ou sem o próprio nome (um por pessoa, item e dia). Veja [Lembretes e notificações](docs/LEMBRETES-E-NOTIFICACOES.md).
+
+### 6. Regras de segurança (sem Cloud Functions)
+- Excluir a casa exige o voto de todos os moradores, conferido pelas regras com o contador `memberCount` da casa (entrar soma 1, sair tira 1). Cada pessoa só coloca ou tira o próprio voto.
+- Casas criadas antes do contador continuam com a regra anterior até alguém preencher `memberCount` (o número de vínculos em `memberships`) pelo Console do Firestore.
+- Tarefas, ocorrências e itens de compra não mudam de casa nem de autor. Só o responsável conclui a tarefa, e a conclusão gera a próxima ocorrência numa transação só.
+- Ao excluir a conta, a pessoa sai da casa e do rodízio antes. Contas excluídas antigas não entram em despesas novas.
 
 ## Tecnologias
 
@@ -84,11 +91,12 @@ npm run test:backend
 npm run test:integration
 ```
 
-`test:integration` usa Firestore isolado na porta 8085 e identidades simuladas no projeto `demo-moradia-spark-check`, sem criar contas no Firebase real. Java 21 é necessário somente para esse teste. A execução normal do app não requer Java.
+`test:integration` usa Firestore isolado na porta 8085 e identidades simuladas no projeto `demo-moradia-spark-check`, sem criar contas no Firebase real. Java 21 é necessário somente para esse teste (o que vem com o Android Studio serve: aponte `JAVA_HOME` para a pasta `jbr` dele). A execução normal do app não requer Java.
 
 Estado atual da validação automatizada:
 - **TypeScript (`tsc --noEmit`) e ESLint (`npm run lint`) aprovados sem erros.**
-- **7 suítes e 72 testes unitários do aplicativo aprovados** (cobrindo entrada/navegação, autenticação/exclusão de conta, cálculos financeiros, tarefas/rodízio/histórico mensal, compras/edição/histórico/idempotência, notificações/lembretes e configuração de host).
+- **14 suítes e 106 testes unitários do aplicativo aprovados** (cobrindo entrada/navegação, autenticação/exclusão de conta, cálculos financeiros, tarefas/rodízio/histórico mensal, compras/edição/histórico/idempotência, lembretes entre moradores, notificações e configuração de host).
+- **18 testes de integração das regras aprovados** (`npm run test:integration`), incluindo saída da casa com despesas, votação unânime para excluir a casa e as regras de tarefas e compras.
 
 ## Firebase local e publicação
 

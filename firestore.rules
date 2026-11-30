@@ -38,23 +38,58 @@ service cloud.firestore {
    );
   }
   match /houses/{id} {
+   // memberCount conta os vínculos da casa (entrar soma 1, sair tira 1). Com ele, as regras só
+   // deixam excluir a casa quando todos concordaram. Casas antigas, sem o contador, seguem a regra anterior.
+   function approvalsOf(d) { return d.get('deleteApprovals', []); }
+   function counted() { return 'memberCount' in resource.data; }
+   // Cada morador só coloca ou tira o próprio voto.
+   function ownVoteOnly() {
+    let before = approvalsOf(resource.data).toSet();
+    let after = request.resource.data.deleteApprovals.toSet();
+    return request.resource.data.deleteApprovals is list
+     && request.resource.data.deleteApprovals.size() == after.size()
+     && after.difference(before).hasOnly([request.auth.uid])
+     && before.difference(after).hasOnly([request.auth.uid]);
+   }
+   // Quem sai tira 1 do contador e retira o próprio voto.
+   function leaving() {
+    let before = approvalsOf(resource.data).toSet();
+    let after = approvalsOf(request.resource.data).toSet();
+    return counted() && changedOnly(['memberCount','deleteApprovals'])
+     && request.resource.data.memberCount == resource.data.memberCount - 1
+     && !existsAfter(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + id))
+     && !after.hasAny([request.auth.uid]) && after.difference(before).size() == 0
+     && before.difference(after).hasOnly([request.auth.uid]);
+   }
+   // Quem entra soma 1 ao contador, na mesma transação em que cria o próprio vínculo.
+   function joining() {
+    return signed() && !member(id) && counted() && changedOnly(['memberCount'])
+     && request.resource.data.memberCount == resource.data.memberCount + 1
+     && existsAfter(/databases/$(database)/documents/memberships/$(request.auth.uid + '_' + id));
+   }
    allow get: if member(id);
-   allow create: if signed() && request.resource.data.keys().hasOnly(['id','name','inviteCode','createdBy','createdAt'])
+   allow create: if signed() && request.resource.data.keys().hasOnly(['id','name','inviteCode','createdBy','createdAt','memberCount'])
+    && request.resource.data.memberCount == 1
     && request.resource.data.id == id && request.resource.data.createdBy == request.auth.uid
     && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50
     && request.resource.data.inviteCode.matches('^[A-Z2-9]{6}$') && request.resource.data.createdAt == request.time
     && memberAfter(request.auth.uid,id)
     && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == id;
-   allow update: if member(id) && (
-    (changedOnly(['deleteApprovals']) && request.resource.data.deleteApprovals is list)
+   allow update: if joining() || (member(id) && (
+    (changedOnly(['deleteApprovals']) && ownVoteOnly())
     || (changedOnly(['name']) && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50)
-   );
-   allow delete: if member(id);
+    || leaving()
+   ));
+   // Só quando todos os moradores atuais concordaram (os votos são sempre de moradores atuais).
+   allow delete: if member(id) && (!counted()
+    || (approvalsOf(resource.data).hasAny([request.auth.uid])
+     && approvalsOf(resource.data).size() == resource.data.memberCount));
   }
   match /house_invites/{code} {
    allow get: if signed();
    allow create: if signed() && code.matches('^[A-Z2-9]{6}$')
-    && request.resource.data.keys().hasOnly(['houseId','createdAt']) && request.resource.data.createdAt == request.time
+    && request.resource.data.keys().hasOnly(['houseId','createdAt','counted']) && request.resource.data.createdAt == request.time
+    && request.resource.data.get('counted', true) == true
     && !exists(/databases/$(database)/documents/houses/$(request.resource.data.houseId))
     && getAfter(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.createdBy == request.auth.uid
     && getAfter(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.inviteCode == code;
@@ -62,15 +97,23 @@ service cloud.firestore {
     && !existsAfter(/databases/$(database)/documents/houses/$(resource.data.houseId));
   }
   match /memberships/{id} {
+   // Entrar e sair atualizam o contador da casa na mesma transação (casas antigas não têm contador).
+   function countUpdated(h, delta) {
+    let house = /databases/$(database)/documents/houses/$(h);
+    return !exists(house) || !('memberCount' in get(house).data)
+     || getAfter(house).data.memberCount == get(house).data.memberCount + delta;
+   }
    allow read: if signed() && (resource.data.userId == request.auth.uid || member(resource.data.houseId));
    allow create: if signed() && request.resource.data.keys().hasOnly(['userId','houseId','joinedAt','inviteCode'])
     && request.resource.data.userId == request.auth.uid && id == request.auth.uid + '_' + request.resource.data.houseId
     && request.resource.data.joinedAt == request.time
     && !exists(/databases/$(database)/documents/user_houses/$(request.auth.uid))
     && getAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid)).data.houseId == request.resource.data.houseId
-    && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == request.resource.data.houseId;
+    && getAfter(/databases/$(database)/documents/house_invites/$(request.resource.data.inviteCode)).data.houseId == request.resource.data.houseId
+    && countUpdated(request.resource.data.houseId, 1);
    allow delete: if signed() && (
-    (resource.data.userId == request.auth.uid && !existsAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid)))
+    (resource.data.userId == request.auth.uid && !existsAfter(/databases/$(database)/documents/user_houses/$(request.auth.uid))
+     && (!existsAfter(/databases/$(database)/documents/houses/$(resource.data.houseId)) || countUpdated(resource.data.houseId, -1)))
     || (member(resource.data.houseId) && !existsAfter(/databases/$(database)/documents/houses/$(resource.data.houseId)))
    );
   }
@@ -127,6 +170,8 @@ service cloud.firestore {
   match /expense_splits/{id} {
    allow get: if signed() && id.matches('^' + request.auth.uid + '_.*') && !exists(/databases/$(database)/documents/expense_splits/$(id));
    allow read: if member(expense(resource.data.expenseId).houseId);
+   // Consultas por casa (ex.: conferir pendências antes de sair da casa ou excluir a conta).
+   allow list: if member(resource.data.houseId);
    function valid(e,s) {
     return s.keys().hasOnly(['expenseId','houseId','memberId','amountCents','paidCents','active'])
      && id == s.expenseId + '_' + s.memberId && s.houseId == e.houseId
@@ -165,22 +210,60 @@ service cloud.firestore {
     && getAfter(/databases/$(database)/documents/expense_splits/$(request.resource.data.expenseId + '_' + request.resource.data.payerId)).data.paidCents
       == get(/databases/$(database)/documents/expense_splits/$(request.resource.data.expenseId + '_' + request.resource.data.payerId)).data.paidCents + request.resource.data.amountCents;
   }
+  function fixed(keys) { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
+  function memberOf(uid, h) { return exists(/databases/$(database)/documents/memberships/$(uid + '_' + h)); }
   match /tasks/{id} {
+    function taskTitle(t) { return t.title is string && t.title.size() > 0 && t.title.size() <= 100; }
     allow read: if member(resource.data.houseId);
     allow create: if signed() && member(request.resource.data.houseId)
-     && request.resource.data.id == id && request.resource.data.createdBy == request.auth.uid;
-    allow update: if signed() && member(resource.data.houseId);
+     && request.resource.data.id == id && request.resource.data.createdBy == request.auth.uid
+     && taskTitle(request.resource.data) && request.resource.data.active == true
+     && request.resource.data.frequency in ['daily','weekly','biweekly','monthly','custom']
+     && request.resource.data.rotationOrder is list && request.resource.data.rotationOrder.size() > 0
+     && request.resource.data.currentRotationIndex == 0;
+    // A tarefa não muda de casa nem de autor.
+    allow update: if signed() && member(resource.data.houseId)
+     && fixed(['id','houseId','createdBy','creatorId','createdAt'])
+     && taskTitle(request.resource.data) && request.resource.data.rotationOrder is list
+     && request.resource.data.currentRotationIndex is int;
   }
   match /task_occurrences/{id} {
     allow read: if member(resource.data.houseId);
-    allow create: if signed() && member(request.resource.data.houseId);
-    allow update: if signed() && member(resource.data.houseId);
+    allow create: if signed() && member(request.resource.data.houseId)
+     && request.resource.data.id == id
+     && getAfter(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.houseId == request.resource.data.houseId
+     && memberOf(request.resource.data.assigneeId, request.resource.data.houseId)
+     && request.resource.data.status == 'pending' && request.resource.data.dueDate is timestamp
+     && request.resource.data.completedAt == null && request.resource.data.completedBy == null;
+    allow update: if signed() && member(resource.data.houseId)
+     && fixed(['id','taskId','houseId','dueDate','createdAt']) && (
+      // Concluir: só o responsável, uma vez.
+      (changedOnly(['status','completedAt','completedBy']) && resource.data.status != 'completed'
+       && request.resource.data.status == 'completed' && resource.data.assigneeId == request.auth.uid
+       && request.resource.data.completedBy == request.auth.uid && request.resource.data.completedAt == request.time)
+      // Marcar como atrasada depois do prazo.
+      || (changedOnly(['status']) && resource.data.status == 'pending'
+       && request.resource.data.status == 'overdue' && resource.data.dueDate < request.time)
+      // Passar para outra pessoa do rodízio (alguém saiu ou o rodízio mudou).
+      || (changedOnly(['assigneeId']) && resource.data.status in ['pending','overdue']
+       && memberOf(request.resource.data.assigneeId, resource.data.houseId)
+       && get(/databases/$(database)/documents/tasks/$(resource.data.taskId)).data.rotationOrder.hasAny([request.resource.data.assigneeId]))
+     );
   }
   match /shopping_items/{id} {
+    function itemFields(i) {
+      return i.name is string && i.name.size() > 0 && i.name.size() <= 80
+       && i.quantity is int && i.quantity >= 1
+       && i.status in ['pending','in_cart','bought'];
+    }
     allow read: if member(resource.data.houseId);
     allow create: if signed() && member(request.resource.data.houseId)
-     && request.resource.data.id == id && request.resource.data.addedBy == request.auth.uid;
-    allow update: if signed() && member(resource.data.houseId);
+     && request.resource.data.id == id && request.resource.data.addedBy == request.auth.uid
+     && itemFields(request.resource.data) && request.resource.data.status == 'pending';
+    // O item não muda de casa nem de quem adicionou.
+    allow update: if signed() && member(resource.data.houseId)
+     && fixed(['id','houseId','addedBy','addedAt']) && itemFields(request.resource.data)
+     && request.resource.data.lastChangedBy == request.auth.uid;
     allow delete: if signed() && member(resource.data.houseId);
   }
   // Lembretes entre moradores. Um por pessoa, item e dia (o id é determinístico).
